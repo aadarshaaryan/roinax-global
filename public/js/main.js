@@ -31,7 +31,7 @@ window.addEventListener('scroll', () => {
     }
 });
 
-// --- Responsive Hamburger Menu ---
+// --- Responsive Hamburger Menu & Anchor Navigation ---
 const hamburger = document.getElementById('hamburger');
 const mainNav = document.getElementById('mainNav');
 
@@ -49,6 +49,27 @@ if (hamburger && mainNav) {
                 parentDropdown.classList.toggle('open');
                 return;
             }
+
+            const href = link.getAttribute('href') || '';
+
+            // If we are on ANY page other than the homepage and link targets a home section, force standard navigation
+            if (window.location.pathname !== '/' && (href.startsWith('/#') || href.startsWith('#'))) {
+                e.preventDefault();
+                window.location.href = href.startsWith('/') ? href : `/${href}`;
+                return;
+            }
+
+            // If on the homepage, smooth-scroll to the target section
+            if (window.location.pathname === '/' && href.includes('#')) {
+                const targetId = href.substring(href.indexOf('#'));
+                const targetEl = document.querySelector(targetId);
+                if (targetEl) {
+                    e.preventDefault();
+                    targetEl.scrollIntoView({ behavior: 'smooth' });
+                    history.pushState(null, null, targetId);
+                }
+            }
+
             hamburger.classList.remove('open');
             mainNav.classList.remove('open');
         });
@@ -166,4 +187,14 @@ function initAccordions() {
 document.addEventListener('DOMContentLoaded', () => {
     checkAuthStatus();
     initAccordions();
+
+    // Smooth-scroll into target if arriving from another page with a hash (e.g. /#about)
+    if (window.location.hash) {
+        const targetElement = document.querySelector(window.location.hash);
+        if (targetElement) {
+            setTimeout(() => {
+                targetElement.scrollIntoView({ behavior: 'smooth' });
+            }, 350);
+        }
+    }
 });
