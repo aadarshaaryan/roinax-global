@@ -678,6 +678,23 @@
     flex-shrink: 0;
 }
 
+/* Touch support & seamless arrow transitions */
+.main-image-container {
+    touch-action: pan-y;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.gallery-nav-btn {
+    transition: opacity 0.22s ease, visibility 0.22s ease, background 0.2s ease, border-color 0.2s ease;
+}
+
+.gallery-nav-btn.nav-disabled {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+}
+
 /* Mobile & Tablet Stacking (< 768px) */
 @media (max-width: 768px) {
     .gallery-modal-dialog {

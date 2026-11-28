@@ -519,7 +519,6 @@
                     </div>
                 </article>
 
-                <!-- 12. Self-Inking CSP Seal Stamp -->
                 <!-- 12. Self-Inking CSP Seal Stamp (With Flipkart-style Image Gallery) -->
                 <article class="product-card" data-category="stamps" data-id="dev-stamp-round"
                     data-name="Self-Inking Round Branch Stamp" data-price="479" data-gallery='[
@@ -780,7 +779,7 @@
             fetchServerCartCount();
 
             // ==========================================
-            // 2. Flipkart-Style Product Gallery Swapper
+            // 2. Flipkart-Style Product Gallery & Variant Controller
             // ==========================================
             const galleryModal = document.getElementById('productGalleryModal');
             const galleryThumbnails = document.getElementById('galleryThumbnails');
@@ -790,43 +789,96 @@
             const galleryCurrentIdxEl = document.getElementById('galleryCurrentIdx');
             const galleryTotalIdxEl = document.getElementById('galleryTotalIdx');
 
-            let activeGalleryImages = [];
-            let currentImageIndex = 0;
+            const galleryTitleEl = document.getElementById('galleryVariantTitle');
+            const galleryOriginalPriceEl = document.getElementById('galleryPriceOriginal');
+            const gallerySellingPriceEl = document.getElementById('galleryPriceSelling');
+            const modalQtyInput = document.getElementById('modalQtyInput');
+            const modalAddToCartBtn = document.getElementById('modalAddToCartBtn');
+
+            let activeVariants = [];
+            let currentVariantIndex = 0;
+
+            function updateNavigationButtons() {
+                if (!activeVariants.length) return;
+
+                // Hide left arrow on first image (idx 0), show on all others (including the last image)
+                if (galleryPrevBtn) {
+                    if (currentVariantIndex === 0) {
+                        galleryPrevBtn.classList.add('nav-disabled');
+                    } else {
+                        galleryPrevBtn.classList.remove('nav-disabled');
+                    }
+                }
+
+                // Hide right arrow on last image, show on all previous ones (including the first image)
+                if (galleryNextBtn) {
+                    if (currentVariantIndex === activeVariants.length - 1) {
+                        galleryNextBtn.classList.add('nav-disabled');
+                    } else {
+                        galleryNextBtn.classList.remove('nav-disabled');
+                    }
+                }
+            }
 
             function updateGalleryView(index) {
-                if (!activeGalleryImages.length || !galleryMainImg) return;
-                currentImageIndex = (index + activeGalleryImages.length) % activeGalleryImages.length;
+                if (!activeVariants.length || !galleryMainImg) return;
 
+                // Clamp index between 0 and max (non-cyclical boundaries)
+                currentVariantIndex = Math.max(0, Math.min(index, activeVariants.length - 1));
+                const currentItem = activeVariants[currentVariantIndex];
+
+                // Fade swap main image
                 galleryMainImg.style.opacity = '0.3';
                 setTimeout(() => {
-                    galleryMainImg.src = activeGalleryImages[currentImageIndex];
+                    galleryMainImg.src = currentItem.image || currentItem;
                     galleryMainImg.style.opacity = '1';
                 }, 120);
 
+                // Update variant details & ₹000 placeholders
+                if (galleryTitleEl) {
+                    galleryTitleEl.textContent = currentItem.name || 'Branch Stamp';
+                }
+                if (galleryOriginalPriceEl) {
+                    galleryOriginalPriceEl.textContent = `₹${currentItem.mrp !== undefined ? currentItem.mrp : '000'}`;
+                }
+                if (gallerySellingPriceEl) {
+                    gallerySellingPriceEl.textContent = `${currentItem.price !== undefined ? currentItem.price : '000'}`;
+                }
+
+                // Update active thumbnail border
                 document.querySelectorAll('.gallery-thumb').forEach((thumb, idx) => {
-                    thumb.classList.toggle('active', idx === currentImageIndex);
+                    thumb.classList.toggle('active', idx === currentVariantIndex);
                 });
 
-                if (galleryCurrentIdxEl) galleryCurrentIdxEl.textContent = currentImageIndex + 1;
+                if (galleryCurrentIdxEl) galleryCurrentIdxEl.textContent = currentVariantIndex + 1;
+
+                // Refresh boundary state for navigation arrows
+                updateNavigationButtons();
             }
 
-            function openGallery(images) {
+            function openGallery(variants) {
                 if (!galleryModal || !galleryThumbnails || !galleryMainImg) return;
-                activeGalleryImages = images;
-                currentImageIndex = 0;
+                activeVariants = variants;
+                currentVariantIndex = 0;
+                if (modalQtyInput) modalQtyInput.value = 1;
 
-                if (galleryTotalIdxEl) galleryTotalIdxEl.textContent = images.length;
+                if (galleryTotalIdxEl) galleryTotalIdxEl.textContent = variants.length;
 
-                galleryThumbnails.innerHTML = images.map((src, idx) => `
-                <div class="gallery-thumb ${idx === 0 ? 'active' : ''}" data-index="${idx}">
-                    <img src="${src}" alt="Thumb ${idx + 1}" onerror="this.src='https://placehold.co/100x100/121714/82d12b?text=${idx + 1}'">
-                </div>
-            `).join('');
+                // Render vertical thumbnail list
+                galleryThumbnails.innerHTML = variants.map((item, idx) => {
+                    const src = item.image || item;
+                    return `
+            <div class="gallery-thumb ${idx === 0 ? 'active' : ''}" data-index="${idx}">
+                <img src="${src}" alt="Thumb ${idx + 1}" onerror="this.src='/assets/images/devices/seal-round.jpeg'">
+            </div>
+        `;
+                }).join('');
 
-                galleryMainImg.src = images[0];
+                updateGalleryView(0);
                 galleryModal.classList.add('active');
                 document.body.style.overflow = 'hidden';
 
+                // Hover or click swapper
                 galleryThumbnails.querySelectorAll('.gallery-thumb').forEach(thumb => {
                     const idx = parseInt(thumb.dataset.index, 10);
                     thumb.addEventListener('mouseenter', () => updateGalleryView(idx));
@@ -840,15 +892,76 @@
                 document.body.style.overflow = '';
             }
 
-            // Bind click on gallery image containers
+            // Stepper for Modal Add to Cart
+            const modalStepper = document.getElementById('modalQtyStepper');
+            if (modalStepper && modalQtyInput) {
+                const minus = modalStepper.querySelector('.step-btn.minus');
+                const plus = modalStepper.querySelector('.step-btn.plus');
+
+                minus.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    let val = parseInt(modalQtyInput.value, 10) || 1;
+                    if (val > 1) modalQtyInput.value = val - 1;
+                });
+
+                plus.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    let val = parseInt(modalQtyInput.value, 10) || 1;
+                    if (val < 100) modalQtyInput.value = val + 1;
+                });
+            }
+
+            // Add to Cart from Modal
+            if (modalAddToCartBtn) {
+                modalAddToCartBtn.addEventListener('click', async function () {
+                    if (!activeVariants.length) return;
+                    const activeItem = activeVariants[currentVariantIndex];
+                    const deviceId = activeItem.id || 'dev-stamp-round';
+                    const quantity = Math.max(1, parseInt(modalQtyInput ? modalQtyInput.value : 1, 10) || 1);
+
+                    this.disabled = true;
+                    const originalContent = this.innerHTML;
+                    this.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Adding...</span>';
+
+                    try {
+                        const res = await fetch('/api/cart/add', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ deviceId, quantity })
+                        });
+                        const data = await res.json();
+
+                        if (res.ok && data.success) {
+                            await fetchServerCartCount();
+                            this.innerHTML = '<i class="fa-solid fa-check"></i> <span>Added</span>';
+                            this.classList.add('btn-added');
+                            setTimeout(() => {
+                                this.innerHTML = originalContent;
+                                this.classList.remove('btn-added');
+                                this.disabled = false;
+                            }, 1200);
+                        } else {
+                            alert(data.message || 'Could not add to Cart.');
+                            this.innerHTML = originalContent;
+                            this.disabled = false;
+                        }
+                    } catch (err) {
+                        alert('Network error connecting to store server.');
+                        this.innerHTML = originalContent;
+                        this.disabled = false;
+                    }
+                });
+            }
+
+            // Trigger modal from product card
             document.querySelectorAll('.product-card[data-gallery] .product-img-box').forEach(box => {
                 box.style.cursor = 'pointer';
                 box.addEventListener('click', () => {
                     const card = box.closest('.product-card');
                     try {
-                        const images = JSON.parse(card.getAttribute('data-gallery'));
-                        if (Array.isArray(images) && images.length) {
-                            openGallery(images);
+                        const variants = JSON.parse(card.getAttribute('data-gallery'));
+                        if (Array.isArray(variants) && variants.length) {
+                            openGallery(variants);
                         }
                     } catch (e) {
                         console.error('Failed to parse gallery data:', e);
@@ -856,8 +969,17 @@
                 });
             });
 
-            if (galleryPrevBtn) galleryPrevBtn.addEventListener('click', () => updateGalleryView(currentImageIndex - 1));
-            if (galleryNextBtn) galleryNextBtn.addEventListener('click', () => updateGalleryView(currentImageIndex + 1));
+            if (galleryPrevBtn) {
+                galleryPrevBtn.addEventListener('click', () => {
+                    if (currentVariantIndex > 0) updateGalleryView(currentVariantIndex - 1);
+                });
+            }
+
+            if (galleryNextBtn) {
+                galleryNextBtn.addEventListener('click', () => {
+                    if (currentVariantIndex < activeVariants.length - 1) updateGalleryView(currentVariantIndex + 1);
+                });
+            }
 
             if (galleryModal) {
                 galleryModal.querySelectorAll('[data-close], .modal-backdrop').forEach(el => {
@@ -865,11 +987,53 @@
                 });
             }
 
+            // Keyboard arrow navigation
             window.addEventListener('keydown', (e) => {
                 if (!galleryModal || !galleryModal.classList.contains('active')) return;
-                if (e.key === 'ArrowLeft') updateGalleryView(currentImageIndex - 1);
-                if (e.key === 'ArrowRight') updateGalleryView(currentImageIndex + 1);
+                if (e.key === 'ArrowLeft' && currentVariantIndex > 0) {
+                    updateGalleryView(currentVariantIndex - 1);
+                }
+                if (e.key === 'ArrowRight' && currentVariantIndex < activeVariants.length - 1) {
+                    updateGalleryView(currentVariantIndex + 1);
+                }
                 if (e.key === 'Escape') closeGallery();
             });
+
+            // Touch Swipe Gestures for Small Screens
+            const touchTarget = document.querySelector('.main-image-container');
+            if (touchTarget) {
+                let touchStartX = 0;
+                let touchStartY = 0;
+                let touchEndX = 0;
+                let touchEndY = 0;
+
+                touchTarget.addEventListener('touchstart', (e) => {
+                    touchStartX = e.changedTouches[0].screenX;
+                    touchStartY = e.changedTouches[0].screenY;
+                }, { passive: true });
+
+                touchTarget.addEventListener('touchend', (e) => {
+                    touchEndX = e.changedTouches[0].screenX;
+                    touchEndY = e.changedTouches[0].screenY;
+
+                    const deltaX = touchEndX - touchStartX;
+                    const deltaY = touchEndY - touchStartY;
+
+                    // Ensure swipe is primarily horizontal and exceeds 45px threshold
+                    if (Math.abs(deltaX) > Math.abs(deltaY) && Math.abs(deltaX) > 45) {
+                        if (deltaX < 0) {
+                            // Swiped Left -> Next Image
+                            if (currentVariantIndex < activeVariants.length - 1) {
+                                updateGalleryView(currentVariantIndex + 1);
+                            }
+                        } else {
+                            // Swiped Right -> Previous Image
+                            if (currentVariantIndex > 0) {
+                                updateGalleryView(currentVariantIndex - 1);
+                            }
+                        }
+                    }
+                }, { passive: true });
+            }
         });
     </script>
