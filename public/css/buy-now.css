@@ -425,6 +425,242 @@
     padding: 0 4px;
 }
 
+/* ==========================================================================
+   Flipkart-Style Product Gallery Swapper
+   ========================================================================== */
+
+.product-img-box.has-gallery {
+    position: relative;
+    cursor: pointer;
+}
+
+.gallery-hint-badge {
+    position: absolute;
+    bottom: 8px;
+    right: 8px;
+    background: rgba(11, 18, 13, 0.85);
+    border: 1px solid rgba(130, 209, 43, 0.4);
+    color: #82d12b;
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 999px;
+    backdrop-filter: blur(6px);
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    pointer-events: none;
+    transition: transform 0.2s ease, background 0.2s ease;
+}
+
+.product-card:hover .gallery-hint-badge {
+    transform: scale(1.05);
+    background: rgba(18, 26, 21, 0.95);
+    color: #ffffff;
+}
+
+/* Gallery Modal Frame */
+.gallery-modal-dialog {
+    position: relative;
+    background: #0f1611;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-top: 1px solid rgba(130, 209, 43, 0.5);
+    border-radius: 18px;
+    padding: 2.25rem 2rem;
+    max-width: 820px;
+    width: 95%;
+    max-height: 90vh;
+    z-index: 10000;
+    box-shadow: 0 25px 60px rgba(0, 0, 0, 0.85), 0 0 35px rgba(83, 169, 34, 0.15);
+}
+
+.gallery-modal-close {
+    position: absolute;
+    top: 12px;
+    right: 18px;
+    background: transparent;
+    border: none;
+    color: #9cb1a4;
+    font-size: 1.8rem;
+    cursor: pointer;
+    line-height: 1;
+    transition: color 0.15s ease;
+    z-index: 10;
+}
+
+.gallery-modal-close:hover {
+    color: #ffffff;
+}
+
+/* 2-Column Flipkart Style Layout: Left Vertical Thumbnails, Right Big View */
+.flipkart-gallery-layout {
+    display: flex;
+    gap: 20px;
+    align-items: center;
+    justify-content: center;
+}
+
+.gallery-thumbnails {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-height: 480px;
+    overflow-y: auto;
+    padding-right: 6px;
+}
+
+.gallery-thumbnails::-webkit-scrollbar {
+    width: 4px;
+}
+
+.gallery-thumbnails::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.15);
+    border-radius: 4px;
+}
+
+.gallery-thumb {
+    width: 68px;
+    height: 68px;
+    border-radius: 8px;
+    border: 2px solid rgba(255, 255, 255, 0.1);
+    background: #060907;
+    overflow: hidden;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    flex-shrink: 0;
+    padding: 3px;
+}
+
+.gallery-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    border-radius: 4px;
+}
+
+.gallery-thumb:hover {
+    border-color: rgba(130, 209, 43, 0.6);
+    transform: scale(1.04);
+}
+
+.gallery-thumb.active {
+    border-color: #82d12b;
+    box-shadow: 0 0 12px rgba(130, 209, 43, 0.4);
+}
+
+/* Main Image Display Box */
+.gallery-main-view {
+    position: relative;
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(circle at center, #152219 0%, #080d09 85%);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 14px;
+    height: 480px;
+    overflow: hidden;
+}
+
+.main-image-container {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+}
+
+.main-image-container img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    transition: opacity 0.18s ease;
+}
+
+/* Nav Chevrons */
+.gallery-nav-btn {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.6);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    color: #ffffff;
+    font-size: 1rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    z-index: 5;
+}
+
+.gallery-nav-btn:hover {
+    background: #82d12b;
+    color: #0b120d;
+    border-color: #82d12b;
+}
+
+.gallery-nav-btn.prev-btn {
+    left: 14px;
+}
+
+.gallery-nav-btn.next-btn {
+    right: 14px;
+}
+
+.gallery-mobile-counter {
+    display: none;
+}
+
+/* Mobile & Tablet Stacking (< 768px) */
+@media (max-width: 768px) {
+    .gallery-modal-dialog {
+        padding: 1.5rem 1rem 1rem;
+    }
+
+    .flipkart-gallery-layout {
+        flex-direction: column-reverse;
+        gap: 12px;
+    }
+
+    .gallery-main-view {
+        width: 100%;
+        height: 320px;
+    }
+
+    .gallery-thumbnails {
+        flex-direction: row;
+        max-height: none;
+        width: 100%;
+        overflow-x: auto;
+        padding-bottom: 6px;
+    }
+
+    .gallery-thumb {
+        width: 54px;
+        height: 54px;
+    }
+
+    .gallery-nav-btn {
+        width: 32px;
+        height: 32px;
+        font-size: 0.85rem;
+    }
+
+    .gallery-mobile-counter {
+        display: block;
+        text-align: center;
+        font-size: 0.8rem;
+        color: #9cb1a4;
+        font-weight: 600;
+        margin-top: 4px;
+    }
+}
+
 @media (max-width: 768px) {
     .hardware-hero {
         padding: 3.5rem 1rem 2rem;

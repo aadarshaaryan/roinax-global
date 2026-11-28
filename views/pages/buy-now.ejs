@@ -520,12 +520,20 @@
                 </article>
 
                 <!-- 12. Self-Inking CSP Seal Stamp -->
+                <!-- 12. Self-Inking CSP Seal Stamp (With Flipkart-style Image Gallery) -->
                 <article class="product-card" data-category="stamps" data-id="dev-stamp-round"
-                    data-name="Self-Inking Round Branch Stamp" data-price="479">
+                    data-name="Self-Inking Round Branch Stamp" data-price="479" data-gallery='[
+        "/assets/images/devices/seal-round.jpeg",
+        "/assets/images/devices/seal-angle.jpeg",
+        "/assets/images/devices/seal-impression.jpeg",
+        "/assets/images/devices/seal-refill.jpeg",
+        "/assets/images/devices/seal-box.jpeg"
+    ]'>
                     <div class="product-badge">Pre-Inked</div>
-                    <div class="product-img-box">
+                    <div class="product-img-box has-gallery" title="Click to view image gallery">
                         <img src="/assets/images/devices/seal-round.jpeg" alt="Self Inking Stamp"
                             onerror="this.src='https://placehold.co/400x300/132216/82d12b?text=Branch+Stamp'">
+                        <span class="gallery-hint-badge"><i class="fa-solid fa-images"></i> 5 Photos</span>
                     </div>
                     <div class="product-info">
                         <span class="device-brand">TRODAT COMPATIBLE</span>
@@ -613,11 +621,49 @@
         </a>
     </section>
 
-    <!-- Server-Session Cart Script with Responsive Stepper Controls -->
+    <!-- Flipkart-Style Image Gallery Modal -->
+    <div class="custom-modal gallery-modal" id="productGalleryModal" aria-hidden="true">
+        <div class="modal-backdrop"></div>
+        <div class="gallery-modal-dialog">
+            <button type="button" class="gallery-modal-close" data-close aria-label="Close Gallery">&times;</button>
+
+            <div class="flipkart-gallery-layout">
+                <!-- Left Vertical Thumbnail Strip -->
+                <div class="gallery-thumbnails" id="galleryThumbnails">
+                    <!-- Injected via JavaScript -->
+                </div>
+
+                <!-- Main Big Display Box -->
+                <div class="gallery-main-view">
+                    <button type="button" class="gallery-nav-btn prev-btn" id="galleryPrevBtn"
+                        aria-label="Previous image">
+                        <i class="fa-solid fa-chevron-left"></i>
+                    </button>
+
+                    <div class="main-image-container">
+                        <img src="" id="galleryMainImage" alt="Enlarged Product View">
+                    </div>
+
+                    <button type="button" class="gallery-nav-btn next-btn" id="galleryNextBtn" aria-label="Next image">
+                        <i class="fa-solid fa-chevron-right"></i>
+                    </button>
+                </div>
+
+                <!-- Mobile Horizontal Dots / Counter -->
+                <div class="gallery-mobile-counter" id="galleryMobileCounter">
+                    <span id="galleryCurrentIdx">1</span> / <span id="galleryTotalIdx">5</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <script>
         document.addEventListener('DOMContentLoaded', () => {
             localStorage.removeItem('roinax_cart');
 
+            // ==========================================
+            // 1. Cart Management & Stepper Handlers
+            // ==========================================
             async function fetchServerCartCount() {
                 try {
                     const res = await fetch('/api/cart');
@@ -689,7 +735,7 @@
                 });
             });
 
-            // Add to Cart via Direct Server Endpoint (ignores client price / name, validates deviceId)
+            // Add to Cart via Direct Server Endpoint
             document.querySelectorAll('.add-to-cart-btn').forEach(button => {
                 button.addEventListener('click', async function () {
                     const card = this.closest('.product-card');
@@ -732,5 +778,98 @@
             });
 
             fetchServerCartCount();
+
+            // ==========================================
+            // 2. Flipkart-Style Product Gallery Swapper
+            // ==========================================
+            const galleryModal = document.getElementById('productGalleryModal');
+            const galleryThumbnails = document.getElementById('galleryThumbnails');
+            const galleryMainImg = document.getElementById('galleryMainImage');
+            const galleryPrevBtn = document.getElementById('galleryPrevBtn');
+            const galleryNextBtn = document.getElementById('galleryNextBtn');
+            const galleryCurrentIdxEl = document.getElementById('galleryCurrentIdx');
+            const galleryTotalIdxEl = document.getElementById('galleryTotalIdx');
+
+            let activeGalleryImages = [];
+            let currentImageIndex = 0;
+
+            function updateGalleryView(index) {
+                if (!activeGalleryImages.length || !galleryMainImg) return;
+                currentImageIndex = (index + activeGalleryImages.length) % activeGalleryImages.length;
+
+                galleryMainImg.style.opacity = '0.3';
+                setTimeout(() => {
+                    galleryMainImg.src = activeGalleryImages[currentImageIndex];
+                    galleryMainImg.style.opacity = '1';
+                }, 120);
+
+                document.querySelectorAll('.gallery-thumb').forEach((thumb, idx) => {
+                    thumb.classList.toggle('active', idx === currentImageIndex);
+                });
+
+                if (galleryCurrentIdxEl) galleryCurrentIdxEl.textContent = currentImageIndex + 1;
+            }
+
+            function openGallery(images) {
+                if (!galleryModal || !galleryThumbnails || !galleryMainImg) return;
+                activeGalleryImages = images;
+                currentImageIndex = 0;
+
+                if (galleryTotalIdxEl) galleryTotalIdxEl.textContent = images.length;
+
+                galleryThumbnails.innerHTML = images.map((src, idx) => `
+                <div class="gallery-thumb ${idx === 0 ? 'active' : ''}" data-index="${idx}">
+                    <img src="${src}" alt="Thumb ${idx + 1}" onerror="this.src='https://placehold.co/100x100/121714/82d12b?text=${idx + 1}'">
+                </div>
+            `).join('');
+
+                galleryMainImg.src = images[0];
+                galleryModal.classList.add('active');
+                document.body.style.overflow = 'hidden';
+
+                galleryThumbnails.querySelectorAll('.gallery-thumb').forEach(thumb => {
+                    const idx = parseInt(thumb.dataset.index, 10);
+                    thumb.addEventListener('mouseenter', () => updateGalleryView(idx));
+                    thumb.addEventListener('click', () => updateGalleryView(idx));
+                });
+            }
+
+            function closeGallery() {
+                if (!galleryModal) return;
+                galleryModal.classList.remove('active');
+                document.body.style.overflow = '';
+            }
+
+            // Bind click on gallery image containers
+            document.querySelectorAll('.product-card[data-gallery] .product-img-box').forEach(box => {
+                box.style.cursor = 'pointer';
+                box.addEventListener('click', () => {
+                    const card = box.closest('.product-card');
+                    try {
+                        const images = JSON.parse(card.getAttribute('data-gallery'));
+                        if (Array.isArray(images) && images.length) {
+                            openGallery(images);
+                        }
+                    } catch (e) {
+                        console.error('Failed to parse gallery data:', e);
+                    }
+                });
+            });
+
+            if (galleryPrevBtn) galleryPrevBtn.addEventListener('click', () => updateGalleryView(currentImageIndex - 1));
+            if (galleryNextBtn) galleryNextBtn.addEventListener('click', () => updateGalleryView(currentImageIndex + 1));
+
+            if (galleryModal) {
+                galleryModal.querySelectorAll('[data-close], .modal-backdrop').forEach(el => {
+                    el.addEventListener('click', closeGallery);
+                });
+            }
+
+            window.addEventListener('keydown', (e) => {
+                if (!galleryModal || !galleryModal.classList.contains('active')) return;
+                if (e.key === 'ArrowLeft') updateGalleryView(currentImageIndex - 1);
+                if (e.key === 'ArrowRight') updateGalleryView(currentImageIndex + 1);
+                if (e.key === 'Escape') closeGallery();
+            });
         });
     </script>
