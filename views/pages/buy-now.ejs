@@ -521,19 +521,19 @@
 
                 <!-- 12. Self-Inking CSP Seal Stamp -->
                 <!-- 12. Self-Inking CSP Seal Stamp (With Flipkart-style Image Gallery) -->
-                <!-- 12. Self-Inking CSP Seal Stamp (With Flipkart-style Image & Variant Swapper) -->
                 <article class="product-card" data-category="stamps" data-id="dev-stamp-round"
-                    data-name="Self-Inking Round Branch Stamp (Default)" data-price="479" data-gallery='[
-        { "id": "dev-stamp-round", "name": "Self-Inking Round Branch Stamp (Standard)", "price": 0, "mrp": 0, "image": "/assets/images/devices/seal-round.jpeg" },
-        { "id": "dev-stamp-oval", "name": "Self-Inking Oval Banking Stamp", "price": 0, "mrp": 0, "image": "/assets/images/devices/banking-banner.jpeg" },
-        { "id": "dev-stamp-rect", "name": "Self-Inking Rectangular Kiosk Seal", "price": 0, "mrp": 0, "image": "/assets/images/devices/aeps-banner.jpeg" },
-        { "id": "dev-stamp-pocket", "name": "Portable Pocket Fold Stamp", "price": 0, "mrp": 0, "image": "/assets/images/devices/religare-register.jpeg" }
+                    data-name="Self-Inking Round Branch Stamp" data-price="479" data-gallery='[
+        "/assets/images/Self-Inking-Stamps-1.jpeg",
+        "/assets/images/Self-Inking-Stamps-2.jpeg",
+        "/assets/images/Self-Inking-Stamps-3.jpeg",
+        "/assets/images/Self-Inking-Stamps-4.jpeg",
+        "/assets/images/Self-Inking-Stamps-5.jpeg"
     ]'>
                     <div class="product-badge">Pre-Inked</div>
-                    <div class="product-img-box has-gallery" title="Click to view all variations">
+                    <div class="product-img-box has-gallery" title="Click to view image gallery">
                         <img src="/assets/images/devices/seal-round.jpeg" alt="Self Inking Stamp"
                             onerror="this.src='https://placehold.co/400x300/132216/82d12b?text=Branch+Stamp'">
-                        <span class="gallery-hint-badge"><i class="fa-solid fa-images"></i> 4 Variants</span>
+                        <span class="gallery-hint-badge"><i class="fa-solid fa-images"></i> 5 Photos</span>
                     </div>
                     <div class="product-info">
                         <span class="device-brand">TRODAT COMPATIBLE</span>
@@ -622,7 +622,6 @@
     </section>
 
     <!-- Flipkart-Style Image Gallery Modal -->
-    <!-- Flipkart-Style Image Gallery & Variant Modal -->
     <div class="custom-modal gallery-modal" id="productGalleryModal" aria-hidden="true">
         <div class="modal-backdrop"></div>
         <div class="gallery-modal-dialog">
@@ -634,56 +633,25 @@
                     <!-- Injected via JavaScript -->
                 </div>
 
-                <!-- Center/Right Display Area -->
-                <div class="gallery-main-col">
-                    <div class="gallery-main-view">
-                        <button type="button" class="gallery-nav-btn prev-btn" id="galleryPrevBtn"
-                            aria-label="Previous image">
-                            <i class="fa-solid fa-chevron-left"></i>
-                        </button>
+                <!-- Main Big Display Box -->
+                <div class="gallery-main-view">
+                    <button type="button" class="gallery-nav-btn prev-btn" id="galleryPrevBtn"
+                        aria-label="Previous image">
+                        <i class="fa-solid fa-chevron-left"></i>
+                    </button>
 
-                        <div class="main-image-container">
-                            <img src="" id="galleryMainImage" alt="Enlarged Product View"
-                                onerror="this.src='/assets/images/devices/seal-round.jpeg'">
-                        </div>
-
-                        <button type="button" class="gallery-nav-btn next-btn" id="galleryNextBtn"
-                            aria-label="Next image">
-                            <i class="fa-solid fa-chevron-right"></i>
-                        </button>
+                    <div class="main-image-container">
+                        <img src="" id="galleryMainImage" alt="Enlarged Product View">
                     </div>
 
-                    <!-- Variant Info & Direct Action Bar -->
-                    <div class="gallery-action-panel">
-                        <div class="gallery-variant-details">
-                            <h4 id="galleryVariantTitle">Self-Inking Round Branch Stamp</h4>
-                            <div class="gallery-price-box">
-                                <span class="gallery-price-original" id="galleryPriceOriginal">₹000</span>
-                                <div class="price-selling-wrap">
-                                    <span class="currency">₹</span>
-                                    <span class="amount" id="galleryPriceSelling">000</span>
-                                </div>
-                            </div>
-                        </div>
+                    <button type="button" class="gallery-nav-btn next-btn" id="galleryNextBtn" aria-label="Next image">
+                        <i class="fa-solid fa-chevron-right"></i>
+                    </button>
+                </div>
 
-                        <div class="card-action-wrap modal-action-wrap">
-                            <div class="qty-stepper" id="modalQtyStepper">
-                                <button type="button" class="step-btn minus" aria-label="Decrease quantity"><i
-                                        class="fa-solid fa-minus"></i></button>
-                                <input type="number" class="qty-input" id="modalQtyInput" value="1" min="1" max="100"
-                                    readonly>
-                                <button type="button" class="step-btn plus" aria-label="Increase quantity"><i
-                                        class="fa-solid fa-plus"></i></button>
-                            </div>
-                            <button type="button" class="btn btn-green" id="modalAddToCartBtn">
-                                <i class="fa-solid fa-cart-plus"></i> <span>Add to Cart</span>
-                            </button>
-                        </div>
-                    </div>
-
-                    <div class="gallery-mobile-counter" id="galleryMobileCounter">
-                        <span id="galleryCurrentIdx">1</span> / <span id="galleryTotalIdx">4</span>
-                    </div>
+                <!-- Mobile Horizontal Dots / Counter -->
+                <div class="gallery-mobile-counter" id="galleryMobileCounter">
+                    <span id="galleryCurrentIdx">1</span> / <span id="galleryTotalIdx">5</span>
                 </div>
             </div>
         </div>
@@ -812,7 +780,7 @@
             fetchServerCartCount();
 
             // ==========================================
-            // 2. Flipkart-Style Product Gallery & Variant Controller
+            // 2. Flipkart-Style Product Gallery Swapper
             // ==========================================
             const galleryModal = document.getElementById('productGalleryModal');
             const galleryThumbnails = document.getElementById('galleryThumbnails');
@@ -822,69 +790,43 @@
             const galleryCurrentIdxEl = document.getElementById('galleryCurrentIdx');
             const galleryTotalIdxEl = document.getElementById('galleryTotalIdx');
 
-            const galleryTitleEl = document.getElementById('galleryVariantTitle');
-            const galleryOriginalPriceEl = document.getElementById('galleryPriceOriginal');
-            const gallerySellingPriceEl = document.getElementById('galleryPriceSelling');
-            const modalQtyInput = document.getElementById('modalQtyInput');
-            const modalAddToCartBtn = document.getElementById('modalAddToCartBtn');
-
-            let activeVariants = [];
-            let currentVariantIndex = 0;
+            let activeGalleryImages = [];
+            let currentImageIndex = 0;
 
             function updateGalleryView(index) {
-                if (!activeVariants.length || !galleryMainImg) return;
-                currentVariantIndex = (index + activeVariants.length) % activeVariants.length;
-                const currentItem = activeVariants[currentVariantIndex];
+                if (!activeGalleryImages.length || !galleryMainImg) return;
+                currentImageIndex = (index + activeGalleryImages.length) % activeGalleryImages.length;
 
-                // Fade swap main image
                 galleryMainImg.style.opacity = '0.3';
                 setTimeout(() => {
-                    galleryMainImg.src = currentItem.image || currentItem;
+                    galleryMainImg.src = activeGalleryImages[currentImageIndex];
                     galleryMainImg.style.opacity = '1';
                 }, 120);
 
-                // Update title & ₹000 prices
-                if (galleryTitleEl) {
-                    galleryTitleEl.textContent = currentItem.name || 'Branch Stamp';
-                }
-                if (galleryOriginalPriceEl) {
-                    galleryOriginalPriceEl.textContent = `₹${currentItem.mrp !== undefined ? currentItem.mrp : '000'}`;
-                }
-                if (gallerySellingPriceEl) {
-                    gallerySellingPriceEl.textContent = `${currentItem.price !== undefined ? currentItem.price : '000'}`;
-                }
-
-                // Update active thumbnail border
                 document.querySelectorAll('.gallery-thumb').forEach((thumb, idx) => {
-                    thumb.classList.toggle('active', idx === currentVariantIndex);
+                    thumb.classList.toggle('active', idx === currentImageIndex);
                 });
 
-                if (galleryCurrentIdxEl) galleryCurrentIdxEl.textContent = currentVariantIndex + 1;
+                if (galleryCurrentIdxEl) galleryCurrentIdxEl.textContent = currentImageIndex + 1;
             }
 
-            function openGallery(variants) {
+            function openGallery(images) {
                 if (!galleryModal || !galleryThumbnails || !galleryMainImg) return;
-                activeVariants = variants;
-                currentVariantIndex = 0;
-                if (modalQtyInput) modalQtyInput.value = 1;
+                activeGalleryImages = images;
+                currentImageIndex = 0;
 
-                if (galleryTotalIdxEl) galleryTotalIdxEl.textContent = variants.length;
+                if (galleryTotalIdxEl) galleryTotalIdxEl.textContent = images.length;
 
-                // Render vertical thumbnails
-                galleryThumbnails.innerHTML = variants.map((item, idx) => {
-                    const src = item.image || item;
-                    return `
-                    <div class="gallery-thumb ${idx === 0 ? 'active' : ''}" data-index="${idx}">
-                        <img src="${src}" alt="Thumb ${idx + 1}" onerror="this.src='/assets/images/devices/seal-round.jpeg'">
-                    </div>
-                `;
-                }).join('');
+                galleryThumbnails.innerHTML = images.map((src, idx) => `
+                <div class="gallery-thumb ${idx === 0 ? 'active' : ''}" data-index="${idx}">
+                    <img src="${src}" alt="Thumb ${idx + 1}" onerror="this.src='https://placehold.co/100x100/121714/82d12b?text=${idx + 1}'">
+                </div>
+            `).join('');
 
-                updateGalleryView(0);
+                galleryMainImg.src = images[0];
                 galleryModal.classList.add('active');
                 document.body.style.overflow = 'hidden';
 
-                // Hover or click swapper
                 galleryThumbnails.querySelectorAll('.gallery-thumb').forEach(thumb => {
                     const idx = parseInt(thumb.dataset.index, 10);
                     thumb.addEventListener('mouseenter', () => updateGalleryView(idx));
@@ -898,76 +840,15 @@
                 document.body.style.overflow = '';
             }
 
-            // Stepper for Modal Add to Cart
-            const modalStepper = document.getElementById('modalQtyStepper');
-            if (modalStepper && modalQtyInput) {
-                const minus = modalStepper.querySelector('.step-btn.minus');
-                const plus = modalStepper.querySelector('.step-btn.plus');
-
-                minus.addEventListener('click', (e) => {
-                    e.preventDefault();
-                    let val = parseInt(modalQtyInput.value, 10) || 1;
-                    if (val > 1) modalQtyInput.value = val - 1;
-                });
-
-                plus.addEventListener('click', (e) => {
-                    e.preventDefault();
-                    let val = parseInt(modalQtyInput.value, 10) || 1;
-                    if (val < 100) modalQtyInput.value = val + 1;
-                });
-            }
-
-            // Add to Cart from inside Modal
-            if (modalAddToCartBtn) {
-                modalAddToCartBtn.addEventListener('click', async function () {
-                    if (!activeVariants.length) return;
-                    const activeItem = activeVariants[currentVariantIndex];
-                    const deviceId = activeItem.id || 'dev-stamp-round';
-                    const quantity = Math.max(1, parseInt(modalQtyInput ? modalQtyInput.value : 1, 10) || 1);
-
-                    this.disabled = true;
-                    const originalContent = this.innerHTML;
-                    this.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Adding...</span>';
-
-                    try {
-                        const res = await fetch('/api/cart/add', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ deviceId, quantity })
-                        });
-                        const data = await res.json();
-
-                        if (res.ok && data.success) {
-                            await fetchServerCartCount();
-                            this.innerHTML = '<i class="fa-solid fa-check"></i> <span>Added</span>';
-                            this.classList.add('btn-added');
-                            setTimeout(() => {
-                                this.innerHTML = originalContent;
-                                this.classList.remove('btn-added');
-                                this.disabled = false;
-                            }, 1200);
-                        } else {
-                            alert(data.message || 'Could not add to Cart.');
-                            this.innerHTML = originalContent;
-                            this.disabled = false;
-                        }
-                    } catch (err) {
-                        alert('Network error connecting to store server.');
-                        this.innerHTML = originalContent;
-                        this.disabled = false;
-                    }
-                });
-            }
-
-            // Open modal on clicking product image box
+            // Bind click on gallery image containers
             document.querySelectorAll('.product-card[data-gallery] .product-img-box').forEach(box => {
                 box.style.cursor = 'pointer';
                 box.addEventListener('click', () => {
                     const card = box.closest('.product-card');
                     try {
-                        const variants = JSON.parse(card.getAttribute('data-gallery'));
-                        if (Array.isArray(variants) && variants.length) {
-                            openGallery(variants);
+                        const images = JSON.parse(card.getAttribute('data-gallery'));
+                        if (Array.isArray(images) && images.length) {
+                            openGallery(images);
                         }
                     } catch (e) {
                         console.error('Failed to parse gallery data:', e);
@@ -975,8 +856,8 @@
                 });
             });
 
-            if (galleryPrevBtn) galleryPrevBtn.addEventListener('click', () => updateGalleryView(currentVariantIndex - 1));
-            if (galleryNextBtn) galleryNextBtn.addEventListener('click', () => updateGalleryView(currentVariantIndex + 1));
+            if (galleryPrevBtn) galleryPrevBtn.addEventListener('click', () => updateGalleryView(currentImageIndex - 1));
+            if (galleryNextBtn) galleryNextBtn.addEventListener('click', () => updateGalleryView(currentImageIndex + 1));
 
             if (galleryModal) {
                 galleryModal.querySelectorAll('[data-close], .modal-backdrop').forEach(el => {
@@ -986,8 +867,8 @@
 
             window.addEventListener('keydown', (e) => {
                 if (!galleryModal || !galleryModal.classList.contains('active')) return;
-                if (e.key === 'ArrowLeft') updateGalleryView(currentVariantIndex - 1);
-                if (e.key === 'ArrowRight') updateGalleryView(currentVariantIndex + 1);
+                if (e.key === 'ArrowLeft') updateGalleryView(currentImageIndex - 1);
+                if (e.key === 'ArrowRight') updateGalleryView(currentImageIndex + 1);
                 if (e.key === 'Escape') closeGallery();
             });
         });

@@ -742,15 +742,5 @@
         padding: 10px 18px;
     }
 
-    .gallery-action-panel {
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 12px;
-    }
-
-    .modal-action-wrap {
-        width: 100%;
-        justify-content: space-between;
-    }
     
 }
