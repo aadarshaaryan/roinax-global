@@ -459,18 +459,35 @@
     color: #ffffff;
 }
 
-/* Gallery Modal Frame */
+/* Gallery Modal Frame & Backdrop Centering */
+.custom-modal.gallery-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 999999;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 1.5rem;
+    background: rgba(0, 0, 0, 0.82);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+}
+
+.custom-modal.gallery-modal.active {
+    display: flex !important;
+}
+
 .gallery-modal-dialog {
     position: relative;
-    background: #0f1611;
+    background: #111a14;
     border: 1px solid rgba(255, 255, 255, 0.12);
     border-top: 1px solid rgba(130, 209, 43, 0.5);
     border-radius: 18px;
     padding: 2.25rem 2rem;
-    max-width: 820px;
-    width: 95%;
-    max-height: 90vh;
-    z-index: 10000;
+    max-width: 860px;
+    width: 100%;
+    margin: auto;
+    z-index: 2;
     box-shadow: 0 25px 60px rgba(0, 0, 0, 0.85), 0 0 35px rgba(83, 169, 34, 0.15);
 }
 
@@ -495,7 +512,7 @@
 /* 2-Column Flipkart Style Layout: Left Vertical Thumbnails, Right Big View */
 .flipkart-gallery-layout {
     display: flex;
-    gap: 20px;
+    gap: 24px;
     align-items: center;
     justify-content: center;
 }
@@ -503,10 +520,12 @@
 .gallery-thumbnails {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    max-height: 480px;
+    gap: 12px;
+    max-height: 440px;
     overflow-y: auto;
-    padding-right: 6px;
+    flex-shrink: 0;
+    width: 80px;
+    padding-right: 4px;
 }
 
 .gallery-thumbnails::-webkit-scrollbar {
@@ -519,16 +538,16 @@
 }
 
 .gallery-thumb {
-    width: 68px;
-    height: 68px;
+    width: 72px;
+    height: 72px;
     border-radius: 8px;
-    border: 2px solid rgba(255, 255, 255, 0.1);
-    background: #060907;
+    border: 2px solid rgba(255, 255, 255, 0.12);
+    background: #080d0a;
     overflow: hidden;
     cursor: pointer;
     transition: all 0.2s ease;
     flex-shrink: 0;
-    padding: 3px;
+    padding: 4px;
 }
 
 .gallery-thumb img {
@@ -545,7 +564,7 @@
 
 .gallery-thumb.active {
     border-color: #82d12b;
-    box-shadow: 0 0 12px rgba(130, 209, 43, 0.4);
+    box-shadow: 0 0 10px rgba(130, 209, 43, 0.4);
 }
 
 /* Main Image Display Box */
@@ -555,10 +574,10 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: radial-gradient(circle at center, #152219 0%, #080d09 85%);
+    background: #080d0a;
     border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 14px;
-    height: 480px;
+    height: 440px;
     overflow: hidden;
 }
 
@@ -568,7 +587,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 24px;
+    padding: 20px;
 }
 
 .main-image-container img {
@@ -616,6 +635,49 @@
     display: none;
 }
 
+/* --- Modal Layout & Bottom Action Panel --- */
+.gallery-main-col {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.gallery-action-panel {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: var(--radius-md);
+    padding: 12px 18px;
+}
+
+.gallery-variant-details h4 {
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    margin: 0 0 4px 0;
+}
+
+.gallery-price-box {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+}
+
+.gallery-price-original {
+    font-size: 0.82rem;
+    color: var(--price-strike);
+    text-decoration: line-through;
+    font-weight: 500;
+}
+
+.modal-action-wrap {
+    flex-shrink: 0;
+}
+
 /* Mobile & Tablet Stacking (< 768px) */
 @media (max-width: 768px) {
     .gallery-modal-dialog {
@@ -659,9 +721,7 @@
         font-weight: 600;
         margin-top: 4px;
     }
-}
 
-@media (max-width: 768px) {
     .hardware-hero {
         padding: 3.5rem 1rem 2rem;
     }
@@ -681,4 +741,16 @@
         right: 20px;
         padding: 10px 18px;
     }
+
+    .gallery-action-panel {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 12px;
+    }
+
+    .modal-action-wrap {
+        width: 100%;
+        justify-content: space-between;
+    }
+    
 }
