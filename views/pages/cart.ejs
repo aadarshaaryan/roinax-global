@@ -1,7 +1,7 @@
 <main class="cart-page">
     <div class="container">
         <div class="cart-page-header">
-            <h1><i class="fa-solid fa-cart-shopping"></i> Review Your <span class="text-lime">Procurement Basket</span></h1>
+            <h1><i class="fa-solid fa-cart-shopping"></i> Review Your <span class="text-lime">Procurement Cart</span></h1>
             <a href="/buy-now" class="btn btn-ghost"><i class="fa-solid fa-arrow-left"></i> Continue Shopping</a>
         </div>
 
@@ -10,7 +10,7 @@
             <div class="cart-table-card">
                 <div class="cart-card-header">
                     <h2>Selected Devices & Hardware</h2>
-                    <button type="button" id="clearCartBtn" class="btn-clear-link">Clear Basket</button>
+                    <button type="button" id="clearCartBtn" class="btn-clear-link">Clear cart</button>
                 </div>
                 <div class="cart-items-container" id="cartItemsContainer">
                     <!-- Populated dynamically via server with non-intrusive loader -->
@@ -50,7 +50,7 @@
         <!-- Empty Cart Display -->
         <div class="empty-cart-state" id="emptyCartState" style="display: none;">
             <i class="fa-solid fa-box-open"></i>
-            <h2>Your basket is empty</h2>
+            <h2>Your cart is empty</h2>
             <p>Browse our catalog of biometric devices, MicroATMs, and RD licenses to build an order.</p>
             <a href="/buy-now" class="btn btn-green">Browse Hardware Catalog</a>
         </div>
@@ -185,7 +185,7 @@
                             <div class="mini-spin-ring"></div>
                             <img src="/assets/images/logo-icon.png" alt="Loading" class="mini-center-icon">
                         </div>
-                        <span>Syncing your basket...</span>
+                        <span>Syncing your cart...</span>
                     </div>
                 `;
             }
@@ -306,11 +306,11 @@
             }
         });
 
-        // Clear Basket
+        // Clear cart
         const clearBtn = document.getElementById('clearCartBtn');
         if (clearBtn) {
             clearBtn.addEventListener('click', async () => {
-                if (confirm('Clear all devices from your basket?')) {
+                if (confirm('Clear all devices from your cart?')) {
                     await fetch('/api/cart/clear', { method: 'DELETE' });
                     await loadServerCart(false);
                 }
