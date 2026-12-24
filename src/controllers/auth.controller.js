@@ -1,8 +1,11 @@
+import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { OAuth2Client } from 'google-auth-library';
 import prisma from '../lib/prisma.js';
-import { sendOtpEmail } from '../lib/mailer.js';
+import { sendOtpEmail, isValidEmail } from '../lib/mailer.js';
+import { CSRF_COOKIE_NAME, isSafeRedirectPath } from '../middleware/security.middleware.js';
 import { uploadToCloudinary, extractPublicId, deleteFromCloudinary } from '../lib/cloudinary.js';
+import { PRODUCTS_CATALOG } from '../config/products.js';
 
 // Helper: Format a unified display name from firstName and lastName
 const getDisplayName = (user) => {
@@ -30,10 +33,80 @@ const getGoogleClient = (req) => {
   return { client, callbackUrl, clientId };
 };
 
-// Helper: 6-Digit Numeric OTP
-const generateOTP = () => Math.floor(100000 + Math.random() * 900000).toString();
+// Helper: Cryptographically strong 6-Digit Numeric OTP
+const generateOTP = () => crypto.randomInt(100000, 1000000).toString();
 
-// Helper: Merge guest session items into Supabase user cart
+// Helper: Hash OTP before storing/querying so plaintext OTPs are never stored in the DB
+const getOtpHmacKey = () => process.env.OTP_SECRET || process.env.SESSION_SECRET || 'roinax-dev-otp-key';
+const hashOtp = (email, code, type) =>
+  crypto
+    .createHmac('sha256', getOtpHmacKey())
+    .update(`${type}:${String(email).toLowerCase().trim()}:${String(code).trim()}`)
+    .digest('hex');
+
+// Helper: Bounded in-memory OTP brute-force protection (max 5 failed attempts per 10 min)
+const OTP_MAX_ATTEMPTS = 5;
+const OTP_ATTEMPT_WINDOW_MS = 10 * 60 * 1000;
+const otpAttempts = new Map();
+
+const otpAttemptCleanup = setInterval(() => {
+  const now = Date.now();
+  for (const [k, v] of otpAttempts) {
+    if (now >= v.expiresAt) otpAttempts.delete(k);
+  }
+}, 5 * 60 * 1000);
+if (typeof otpAttemptCleanup.unref === 'function') otpAttemptCleanup.unref();
+
+const getOtpAttemptKey = (email, type) => `${type}:${String(email).toLowerCase().trim()}`;
+
+const recordOtpFailure = async (email, type) => {
+  const key = getOtpAttemptKey(email, type);
+  const now = Date.now();
+  let entry = otpAttempts.get(key);
+  if (!entry || now >= entry.expiresAt) {
+    if (otpAttempts.size >= 10000) {
+      const firstKey = otpAttempts.keys().next().value;
+      if (firstKey !== undefined) otpAttempts.delete(firstKey);
+    }
+    entry = { count: 0, expiresAt: now + OTP_ATTEMPT_WINDOW_MS };
+  }
+  entry.count += 1;
+  otpAttempts.set(key, entry);
+
+  if (entry.count >= OTP_MAX_ATTEMPTS) {
+    // Invalidate active OTP so a new code must be requested
+    await prisma.otp.deleteMany({ where: { email: String(email).toLowerCase().trim(), type } }).catch(() => {});
+    return true;
+  }
+  return false;
+};
+
+const clearOtpAttempts = (email, type) => {
+  otpAttempts.delete(getOtpAttemptKey(email, type));
+};
+
+// Helper: Regenerate session ID on authentication to prevent session fixation
+const regenerateSession = (req) =>
+  new Promise((resolve, reject) => {
+    if (!req.session || typeof req.session.regenerate !== 'function') {
+      return resolve();
+    }
+    req.session.regenerate((err) => {
+      if (err) return reject(err);
+      return resolve();
+    });
+  });
+
+// Constant-time string comparison helper
+const safeEquals = (a, b) => {
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+};
+
+// Helper: Merge guest session items into Supabase user cart using authoritative catalog prices
 const migrateGuestCart = async (userId, guestCart) => {
   if (!Array.isArray(guestCart) || guestCart.length === 0) return;
 
@@ -44,14 +117,21 @@ const migrateGuestCart = async (userId, guestCart) => {
   });
 
   for (const item of guestCart) {
-    const devId = item.deviceId || item.id;
-    if (!devId) continue;
+    const devId = item?.deviceId || item?.id;
+    if (typeof devId !== 'string') continue;
 
-    // Use findFirst or upsert without composite unique assumption
+    const product = PRODUCTS_CATALOG[devId];
+    if (!product) continue;
+
+    const parsedQty = parseInt(item.quantity || item.qty || 1, 10);
+    const safeQty = Number.isNaN(parsedQty) ? 1 : Math.min(100, Math.max(1, parsedQty));
+    const authoritativePrice = Number(product.price);
+    const authoritativeName = product.name;
+
     const existingItem = await prisma.cartItem.findFirst({
       where: {
         cartId: cart.id,
-        deviceId: String(devId),
+        deviceId: devId,
       },
     });
 
@@ -59,17 +139,20 @@ const migrateGuestCart = async (userId, guestCart) => {
       await prisma.cartItem.update({
         where: { id: existingItem.id },
         data: {
-          quantity: existingItem.quantity + Number(item.quantity || item.qty || 1),
+          quantity: Math.min(100, existingItem.quantity + safeQty),
+          price: authoritativePrice,
+          name: authoritativeName,
         },
       });
     } else {
       await prisma.cartItem.create({
         data: {
           cartId: cart.id,
-          deviceId: String(devId),
-          name: String(item.name || 'Hardware Device'),
-          price: Number(item.price || 0),
-          quantity: Number(item.quantity || item.qty || 1),
+          deviceId: devId,
+          productId: devId,
+          name: authoritativeName,
+          price: authoritativePrice,
+          quantity: safeQty,
         },
       });
     }
@@ -83,9 +166,9 @@ const migrateGuestCart = async (userId, guestCart) => {
 // POST /api/auth/login
 export const login = async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const { email, password } = req.body || {};
 
-    if (!email || !password) {
+    if (typeof email !== 'string' || typeof password !== 'string' || !email.trim() || !password || password.length > 128) {
       return res.status(400).json({
         success: false,
         message: 'Email and password are required.',
@@ -113,13 +196,16 @@ export const login = async (req, res) => {
       });
     }
 
-    // Merge guest cart
-    const guestItems = req.session.cart || [];
+    // Preserve guest cart & safe returnTo across session regeneration
+    const guestItems = Array.isArray(req.session.cart) ? req.session.cart : [];
+    const savedReturnTo = isSafeRedirectPath(req.session.returnTo) ? req.session.returnTo : '/';
     await migrateGuestCart(user.id, guestItems);
-    req.session.cart = [];
+
+    await regenerateSession(req);
 
     const displayName = getDisplayName(user);
 
+    req.session.cart = [];
     req.session.userId = user.id;
     req.session.user = {
       id: user.id,
@@ -139,7 +225,7 @@ export const login = async (req, res) => {
       return res.status(200).json({
         success: true,
         message: 'Signed in successfully.',
-        redirectUrl: '/',
+        redirectUrl: savedReturnTo,
       });
     });
   } catch (error) {
@@ -160,6 +246,7 @@ export const logout = (req, res) => {
     }
 
     res.clearCookie('roinax_sid', { path: '/' });
+    res.clearCookie(CSRF_COOKIE_NAME, { path: '/' });
 
     if (req.xhr || req.headers.accept?.includes('application/json')) {
       return res.status(200).json({ success: true, redirectUrl: '/login' });
@@ -177,7 +264,9 @@ export const logout = (req, res) => {
 export const sendSignupOtp = async (req, res) => {
   try {
     const { email } = req.body;
-    if (!email) return res.status(400).json({ success: false, message: 'Email is required.' });
+    if (!email || typeof email !== 'string' || !isValidEmail(email)) {
+      return res.status(400).json({ success: false, message: 'A valid email is required.' });
+    }
 
     const normalizedEmail = email.toLowerCase().trim();
     const existing = await prisma.user.findUnique({ where: { email: normalizedEmail } });
@@ -186,11 +275,13 @@ export const sendSignupOtp = async (req, res) => {
     }
 
     const code = generateOTP();
+    const hashedCode = hashOtp(normalizedEmail, code, 'SIGNUP');
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
+    clearOtpAttempts(normalizedEmail, 'SIGNUP');
     await prisma.otp.deleteMany({ where: { email: normalizedEmail, type: 'SIGNUP' } });
     await prisma.otp.create({
-      data: { email: normalizedEmail, code, type: 'SIGNUP', expiresAt },
+      data: { email: normalizedEmail, code: hashedCode, type: 'SIGNUP', expiresAt },
     });
 
     await sendOtpEmail(normalizedEmail, code, 'Account Registration');
@@ -205,30 +296,52 @@ export const sendSignupOtp = async (req, res) => {
 export const verifySignupOtp = async (req, res) => {
   try {
     const { name, firstName, lastName, email, password, otp } = req.body;
-    if (!email || !password || !otp) {
+    if (!email || !password || !otp || typeof email !== 'string' || typeof password !== 'string') {
       return res.status(400).json({ success: false, message: 'All registration fields are required.' });
     }
 
+    if (!isValidEmail(email)) {
+      return res.status(400).json({ success: false, message: 'Please provide a valid email address.' });
+    }
+
+    if (password.length < 6 || password.length > 128) {
+      return res.status(400).json({ success: false, message: 'Password must be between 6 and 128 characters.' });
+    }
+
     const normalizedEmail = email.toLowerCase().trim();
+    const otpStr = String(otp).trim();
+    if (!/^\d{6}$/.test(otpStr)) {
+      return res.status(400).json({ success: false, message: 'Invalid or expired OTP code.' });
+    }
+
     const record = await prisma.otp.findFirst({
       where: {
         email: normalizedEmail,
-        code: String(otp).trim(),
+        code: hashOtp(normalizedEmail, otpStr, 'SIGNUP'),
         type: 'SIGNUP',
         expiresAt: { gt: new Date() },
       },
     });
 
     if (!record) {
+      const locked = await recordOtpFailure(normalizedEmail, 'SIGNUP');
+      if (locked) {
+        return res.status(429).json({
+          success: false,
+          message: 'Too many invalid OTP attempts. Please request a new code.',
+        });
+      }
       return res.status(400).json({ success: false, message: 'Invalid or expired OTP code.' });
     }
 
+    clearOtpAttempts(normalizedEmail, 'SIGNUP');
+
     // Parse single name string if separate first/last name were not provided
-    let finalFirstName = firstName ? firstName.trim() : '';
-    let finalLastName = lastName ? lastName.trim() : '';
+    let finalFirstName = firstName ? String(firstName).trim() : '';
+    let finalLastName = lastName ? String(lastName).trim() : '';
 
     if (!finalFirstName && name) {
-      const parts = name.trim().split(/\s+/);
+      const parts = String(name).trim().split(/\s+/);
       finalFirstName = parts[0] || 'User';
       finalLastName = parts.slice(1).join(' ') || '';
     }
@@ -245,13 +358,14 @@ export const verifySignupOtp = async (req, res) => {
 
     await prisma.otp.deleteMany({ where: { email: normalizedEmail, type: 'SIGNUP' } });
 
-    // Migrate session items
-    const guestItems = req.session.cart || [];
+    // Migrate guest cart and regenerate session ID
+    const guestItems = Array.isArray(req.session.cart) ? req.session.cart : [];
     await migrateGuestCart(user.id, guestItems);
-    req.session.cart = [];
+    await regenerateSession(req);
 
     const displayName = getDisplayName(user);
 
+    req.session.cart = [];
     req.session.userId = user.id;
     req.session.user = {
       id: user.id,
@@ -262,8 +376,12 @@ export const verifySignupOtp = async (req, res) => {
       avatarUrl: null,
     };
 
-    req.session.save(() => {
-      res.status(201).json({
+    req.session.save((err) => {
+      if (err) {
+        console.error('Session save error on signup:', err);
+        return res.status(500).json({ success: false, message: 'Account created, please sign in.' });
+      }
+      return res.status(201).json({
         success: true,
         message: 'Account registered and verified successfully.',
         redirectUrl: '/',
@@ -283,7 +401,9 @@ export const verifySignupOtp = async (req, res) => {
 export const sendForgotOtp = async (req, res) => {
   try {
     const { email } = req.body;
-    if (!email) return res.status(400).json({ success: false, message: 'Email is required.' });
+    if (!email || typeof email !== 'string' || !isValidEmail(email)) {
+      return res.status(400).json({ success: false, message: 'A valid email is required.' });
+    }
 
     const normalizedEmail = email.toLowerCase().trim();
     const user = await prisma.user.findUnique({ where: { email: normalizedEmail } });
@@ -292,11 +412,13 @@ export const sendForgotOtp = async (req, res) => {
     }
 
     const code = generateOTP();
+    const hashedCode = hashOtp(normalizedEmail, code, 'FORGOT_PASSWORD');
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
+    clearOtpAttempts(normalizedEmail, 'FORGOT_PASSWORD');
     await prisma.otp.deleteMany({ where: { email: normalizedEmail, type: 'FORGOT_PASSWORD' } });
     await prisma.otp.create({
-      data: { email: normalizedEmail, code, type: 'FORGOT_PASSWORD', expiresAt },
+      data: { email: normalizedEmail, code: hashedCode, type: 'FORGOT_PASSWORD', expiresAt },
     });
 
     await sendOtpEmail(normalizedEmail, code, 'Password Reset');
@@ -311,23 +433,41 @@ export const sendForgotOtp = async (req, res) => {
 export const resetPasswordWithOtp = async (req, res) => {
   try {
     const { email, otp, newPassword } = req.body;
-    if (!email || !otp || !newPassword || newPassword.length < 8) {
+    if (
+      !email || !otp || !newPassword ||
+      typeof email !== 'string' || typeof newPassword !== 'string' ||
+      !isValidEmail(email) || newPassword.length < 8 || newPassword.length > 128
+    ) {
       return res.status(400).json({ success: false, message: 'Valid parameters required (min 8 chars).' });
     }
 
     const normalizedEmail = email.toLowerCase().trim();
+    const otpStr = String(otp).trim();
+    if (!/^\d{6}$/.test(otpStr)) {
+      return res.status(400).json({ success: false, message: 'Invalid or expired OTP code.' });
+    }
+
     const record = await prisma.otp.findFirst({
       where: {
         email: normalizedEmail,
-        code: String(otp).trim(),
+        code: hashOtp(normalizedEmail, otpStr, 'FORGOT_PASSWORD'),
         type: 'FORGOT_PASSWORD',
         expiresAt: { gt: new Date() },
       },
     });
 
     if (!record) {
+      const locked = await recordOtpFailure(normalizedEmail, 'FORGOT_PASSWORD');
+      if (locked) {
+        return res.status(429).json({
+          success: false,
+          message: 'Too many invalid OTP attempts. Please request a new reset code.',
+        });
+      }
       return res.status(400).json({ success: false, message: 'Invalid or expired OTP code.' });
     }
+
+    clearOtpAttempts(normalizedEmail, 'FORGOT_PASSWORD');
 
     const passwordHash = await bcrypt.hash(newPassword, 12);
     await prisma.user.update({
@@ -353,8 +493,11 @@ export const changePassword = async (req, res) => {
     const userId = req.session?.userId;
     if (!userId) return res.status(401).json({ success: false, message: 'Unauthorized session.' });
 
-    const { currentPassword, newPassword } = req.body;
-    if (!currentPassword || !newPassword || newPassword.length < 8) {
+    const { currentPassword, newPassword } = req.body || {};
+    if (
+      typeof currentPassword !== 'string' || typeof newPassword !== 'string' ||
+      !currentPassword || newPassword.length < 8 || newPassword.length > 128
+    ) {
       return res.status(400).json({ success: false, message: 'Valid passwords required (min 8 chars).' });
     }
 
@@ -388,7 +531,14 @@ export const changePassword = async (req, res) => {
 // GET /api/auth/google
 export const googleAuthRedirect = (req, res) => {
   const mode = req.query.mode === 'signup' ? 'signup' : 'login';
+  const nonce = crypto.randomBytes(32).toString('hex');
   const { client, callbackUrl } = getGoogleClient(req);
+
+  req.session.oauthState = {
+    nonce,
+    mode,
+    createdAt: Date.now(),
+  };
 
   const url = client.generateAuthUrl({
     access_type: 'offline',
@@ -396,27 +546,38 @@ export const googleAuthRedirect = (req, res) => {
     prompt: 'select_account',
     response_type: 'code',
     redirect_uri: callbackUrl,
-    state: JSON.stringify({ mode }),
+    state: nonce,
   });
 
-  return res.redirect(url);
+  req.session.save((err) => {
+    if (err) {
+      console.error('OAuth state save error:', err);
+      return res.redirect('/login?error=oauth_state_error');
+    }
+    return res.redirect(url);
+  });
 };
 
 // GET /api/auth/google/callback
 export const googleAuthCallback = async (req, res) => {
   try {
     const { code, state } = req.query;
-    if (!code) return res.redirect('/login?error=oauth_missing_code');
-
-    let mode = 'login';
-    try {
-      if (state) {
-        const parsedState = JSON.parse(state);
-        mode = parsedState.mode || 'login';
-      }
-    } catch {
-      mode = 'login';
+    if (!code || typeof code !== 'string') {
+      return res.redirect('/login?error=oauth_missing_code');
     }
+
+    const savedState = req.session?.oauthState;
+    if (req.session) delete req.session.oauthState;
+
+    const isFresh = savedState && typeof savedState.createdAt === 'number' &&
+      Date.now() - savedState.createdAt < 10 * 60 * 1000;
+
+    if (!isFresh || typeof state !== 'string' || !safeEquals(savedState.nonce, state)) {
+      console.error('[SECURITY_ALERT] Invalid or expired OAuth state parameter.');
+      return res.redirect('/login?error=oauth_invalid_state');
+    }
+
+    const mode = savedState.mode === 'signup' ? 'signup' : 'login';
 
     const { client, callbackUrl, clientId } = getGoogleClient(req);
 
@@ -432,6 +593,10 @@ export const googleAuthCallback = async (req, res) => {
     });
 
     const payload = ticket.getPayload();
+    if (!payload || !payload.email || payload.email_verified !== true) {
+      return res.redirect('/login?error=oauth_email_unverified');
+    }
+
     const { sub: googleId, email, given_name, family_name, name, picture } = payload;
     const normalizedEmail = email.toLowerCase().trim();
 
@@ -470,12 +635,14 @@ export const googleAuthCallback = async (req, res) => {
       }
     }
 
-    const guestItems = req.session.cart || [];
+    const guestItems = Array.isArray(req.session.cart) ? req.session.cart : [];
+    const target = isSafeRedirectPath(req.session.returnTo) ? req.session.returnTo : '/';
     await migrateGuestCart(user.id, guestItems);
-    req.session.cart = [];
+    await regenerateSession(req);
 
     const displayName = getDisplayName(user);
 
+    req.session.cart = [];
     req.session.userId = user.id;
     req.session.user = {
       id: user.id,
@@ -486,14 +653,13 @@ export const googleAuthCallback = async (req, res) => {
       avatarUrl: user.avatarUrl || null,
     };
 
-    req.session.save(() => {
-      const target = req.session.returnTo || '/';
-      delete req.session.returnTo;
-      res.redirect(target);
+    req.session.save((err) => {
+      if (err) console.error('OAuth session save error:', err);
+      return res.redirect(target);
     });
   } catch (error) {
     console.error('Google OAuth Callback Error:', error);
-    res.redirect('/login?error=oauth_failed');
+    return res.redirect('/login?error=oauth_failed');
   }
 };
 
@@ -509,16 +675,31 @@ export const updateProfile = async (req, res) => {
       return res.status(401).json({ success: false, message: 'Unauthorized session.' });
     }
 
-    const { name, firstName, lastName, phone, dob, gender } = req.body;
+    const { name, firstName, lastName, phone, dob, gender } = req.body || {};
 
-    let updatedFirstName = firstName ? firstName.trim() : undefined;
-    let updatedLastName = lastName ? lastName.trim() : undefined;
+    let updatedFirstName = typeof firstName === 'string' && firstName.trim() ? firstName.trim().slice(0, 80) : undefined;
+    let updatedLastName = typeof lastName === 'string' ? (lastName.trim().slice(0, 80) || null) : undefined;
 
     // Fallback if client sent single name/fullName string
-    if (!updatedFirstName && name) {
-      const parts = name.trim().split(/\s+/);
+    if (!updatedFirstName && typeof name === 'string' && name.trim()) {
+      const parts = name.trim().slice(0, 160).split(/\s+/);
       updatedFirstName = parts[0];
       updatedLastName = parts.slice(1).join(' ') || null;
+    }
+
+    let parsedDob = undefined;
+    if (dob !== undefined) {
+      if (!dob) {
+        parsedDob = null;
+      } else if (typeof dob === 'string') {
+        const d = new Date(dob);
+        if (Number.isNaN(d.getTime())) {
+          return res.status(400).json({ success: false, message: 'Invalid date of birth.' });
+        }
+        parsedDob = d;
+      } else {
+        return res.status(400).json({ success: false, message: 'Invalid date of birth.' });
+      }
     }
 
     const existingUser = await prisma.user.findUnique({
@@ -545,9 +726,9 @@ export const updateProfile = async (req, res) => {
       data: {
         ...(updatedFirstName !== undefined && { firstName: updatedFirstName }),
         ...(updatedLastName !== undefined && { lastName: updatedLastName }),
-        ...(phone !== undefined && { phone: phone ? phone.trim() : null }),
-        ...(dob !== undefined && { dob: dob ? new Date(dob) : null }),
-        ...(gender !== undefined && { gender: gender || null }),
+        ...(phone !== undefined && { phone: typeof phone === 'string' && phone.trim() ? phone.trim().slice(0, 20) : null }),
+        ...(parsedDob !== undefined && { dob: parsedDob }),
+        ...(gender !== undefined && { gender: typeof gender === 'string' && gender.trim() ? gender.trim().slice(0, 30) : null }),
         ...(avatarUrl && { avatarUrl }),
       },
       select: {
@@ -588,7 +769,7 @@ export const updateProfile = async (req, res) => {
     }
     return res.status(500).json({
       success: false,
-      message: error.message || 'Server error updating profile.',
+      message: 'Server error updating profile.',
     });
   }
 };

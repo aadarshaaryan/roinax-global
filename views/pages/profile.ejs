@@ -61,12 +61,14 @@
               <!-- Hidden Form for Image Upload -->
               <form id="avatarUploadForm" action="/profile/avatar" method="POST" enctype="multipart/form-data"
                 style="display: none;">
+                <input type="hidden" name="_csrf" value="<%= typeof csrfToken !== 'undefined' ? csrfToken : '' %>" />
                 <input type="file" id="avatarFileInput" name="avatar"
                   accept="image/png, image/jpeg, image/jpg, image/webp" />
               </form>
 
               <!-- SECTION 1: Personal Details Form -->
               <form action="/profile/update" method="POST">
+                <input type="hidden" name="_csrf" value="<%= typeof csrfToken !== 'undefined' ? csrfToken : '' %>" />
                 <div class="section-title-wrap">
                   <h3>Personal Information</h3>
                   <p class="section-sub-text">Update your identity and delivery preferences</p>
@@ -175,6 +177,7 @@
 
               <!-- Update Password Form -->
               <form action="/profile/update-password" method="POST" class="password-update-form">
+                <input type="hidden" name="_csrf" value="<%= typeof csrfToken !== 'undefined' ? csrfToken : '' %>" />
                 <h4 class="sub-form-heading"><i class="fa-solid fa-lock"></i> Update Password</h4>
 
                 <% if (user.password) { %>
@@ -229,6 +232,7 @@
                   <p>Sign out of your active browser session immediately.</p>
                 </div>
                 <form action="/api/auth/logout" method="POST" style="margin: 0;">
+                  <input type="hidden" name="_csrf" value="<%= typeof csrfToken !== 'undefined' ? csrfToken : '' %>" />
                   <button type="submit" class="btn-danger-logout">
                     <i class="fa-solid fa-power-off"></i> Sign Out
                   </button>

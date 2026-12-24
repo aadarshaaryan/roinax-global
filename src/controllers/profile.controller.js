@@ -1,4 +1,4 @@
-import bcrypt from 'bcrypt';
+import bcrypt from 'bcryptjs';
 import prisma from '../lib/prisma.js'; // Adjust path if your prisma client is in ../prisma.js or ../config/prisma.js
 
 // GET /profile - Render profile page with user & cart data

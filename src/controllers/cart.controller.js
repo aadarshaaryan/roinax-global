@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import Razorpay from 'razorpay';
 import prisma from '../lib/prisma.js';
-import { sendOrderEmail } from '../lib/mailer.js';
+import { sendOrderEmail, escapeHtml, isValidEmail, sanitizeHeaderValue } from '../lib/mailer.js';
 import { PRODUCTS_CATALOG } from '../config/products.js';
 
 // Helper: Resolve userId across Google OAuth and Local Session formats
@@ -9,12 +9,53 @@ const getSessionUserId = (req) => {
     return req.session?.userId || req.session?.user?.id || null;
 };
 
-// Helper: Sanitize text before rendering into email HTML templates (XSS prevention)
-const escapeHtml = (str) => {
-    return String(str || '').replace(/[&<>'"]/g, 
-        tag => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[tag] || tag)
-    );
+const MAX_ITEM_QTY = 100;
+
+// Helper: Resolve all cart items strictly against PRODUCTS_CATALOG and clamp quantities
+const normalizeCatalogItems = (items) => {
+    if (!Array.isArray(items)) return [];
+    const normalized = [];
+    for (const item of items) {
+        const deviceId = typeof item?.deviceId === 'string' ? item.deviceId : '';
+        const catalogItem = PRODUCTS_CATALOG[deviceId];
+        if (!catalogItem) continue;
+        const parsedQty = parseInt(item.quantity, 10);
+        const quantity = Number.isNaN(parsedQty) ? 1 : Math.min(MAX_ITEM_QTY, Math.max(1, parsedQty));
+        normalized.push({
+            id: item.id,
+            cartId: item.cartId,
+            deviceId,
+            productId: deviceId,
+            name: catalogItem.name,
+            price: Number(catalogItem.price),
+            quantity,
+        });
+    }
+    return normalized;
 };
+
+// Helper: Deterministic SHA-256 digest of exact (deviceId, price, quantity) line items
+const computeCartDigest = (items) => {
+    const canonical = [...items]
+        .sort((a, b) => a.deviceId.localeCompare(b.deviceId))
+        .map((i) => `${i.deviceId}:${Number(i.price)}:${Number(i.quantity)}`);
+    return crypto.createHash('sha256').update(JSON.stringify(canonical)).digest('hex');
+};
+
+// Bounded replay-protection tracking for verified Razorpay payment IDs (24h TTL)
+const PAYMENT_REPLAY_TTL_MS = 24 * 60 * 60 * 1000;
+const processedPayments = new Map();
+const inFlightPayments = new Set();
+
+const paymentCleanup = setInterval(() => {
+    const now = Date.now();
+    for (const [id, ts] of processedPayments) {
+        if (now - ts > PAYMENT_REPLAY_TTL_MS) {
+            processedPayments.delete(id);
+        }
+    }
+}, 15 * 60 * 1000);
+if (typeof paymentCleanup.unref === 'function') paymentCleanup.unref();
 
 // Safe on-demand Razorpay instance with key sanitization
 const getRazorpayClient = () => {
@@ -105,7 +146,7 @@ const dispatchOrderReceipts = async ({ customerEmail, shippingData, cartItems, g
             </div>
 
             <p style="font-size: 0.8rem; color: #9ca3af; text-align: center; margin-top: 24px;">
-                If you have questions regarding shipment dispatch, contact us at ${adminEmail || 'roinaxglobal@gmail.com'}.
+                If you have questions regarding shipment dispatch, contact us at ${escapeHtml(adminEmail || 'roinaxglobal@gmail.com')}.
             </p>
         </div>
     `;
@@ -149,7 +190,7 @@ const dispatchOrderReceipts = async ({ customerEmail, shippingData, cartItems, g
         await sendOrderEmail({
             to: adminEmail,
             replyTo: customerEmail,
-            subject: `[NEW ORDER] ₹${grandTotal.toLocaleString('en-IN')} from ${safeFullName}`,
+            subject: sanitizeHeaderValue(`[NEW ORDER] ₹${grandTotal.toLocaleString('en-IN')} from ${shippingData.fullName}`),
             html: adminHtml,
         });
     }
@@ -175,11 +216,11 @@ export const getCart = async (req, res) => {
 
             return res.status(200).json({
                 success: true,
-                items: cart.items || []
+                items: normalizeCatalogItems(cart.items || [])
             });
         }
 
-        const guestItems = Array.isArray(req.session?.cart) ? req.session.cart : [];
+        const guestItems = normalizeCatalogItems(Array.isArray(req.session?.cart) ? req.session.cart : []);
         return res.status(200).json({
             success: true,
             items: guestItems
@@ -194,21 +235,28 @@ export const getCart = async (req, res) => {
 export const addCartItem = async (req, res) => {
     try {
         const userId = getSessionUserId(req);
-        const { deviceId, quantity = 1 } = req.body;
+        const { deviceId, quantity = 1 } = req.body || {};
 
-        if (!deviceId) {
+        if (typeof deviceId !== 'string' || !deviceId.trim()) {
             return res.status(400).json({ success: false, message: 'Product ID is required.' });
         }
 
+        const cleanDeviceId = deviceId.trim();
+
         // Authoritative server lookup (ignores client prices and names completely)
-        const product = PRODUCTS_CATALOG[String(deviceId)];
+        const product = PRODUCTS_CATALOG[cleanDeviceId];
         if (!product) {
             return res.status(400).json({ success: false, message: 'Invalid or unknown product.' });
         }
 
+        const parsedQty = parseInt(quantity, 10);
+        if (Number.isNaN(parsedQty) || parsedQty < 1 || parsedQty > MAX_ITEM_QTY) {
+            return res.status(400).json({ success: false, message: `Quantity must be between 1 and ${MAX_ITEM_QTY}.` });
+        }
+
         const itemPrice = Number(product.price);
         const itemName = product.name;
-        const itemQty = Math.max(1, parseInt(quantity, 10) || 1);
+        const itemQty = parsedQty;
 
         // A. Logged-in User (Supabase Postgres)
         if (userId) {
@@ -221,16 +269,17 @@ export const addCartItem = async (req, res) => {
             const existingItem = await prisma.cartItem.findFirst({
                 where: {
                     cartId: cart.id,
-                    deviceId: String(deviceId)
+                    deviceId: cleanDeviceId
                 }
             });
 
             let item;
             if (existingItem) {
+                const nextQty = Math.min(MAX_ITEM_QTY, existingItem.quantity + itemQty);
                 item = await prisma.cartItem.update({
                     where: { id: existingItem.id },
                     data: {
-                        quantity: existingItem.quantity + itemQty,
+                        quantity: nextQty,
                         price: itemPrice,
                         name: itemName
                     }
@@ -239,8 +288,8 @@ export const addCartItem = async (req, res) => {
                 item = await prisma.cartItem.create({
                     data: {
                         cartId: cart.id,
-                        deviceId: String(deviceId),
-                        productId: String(deviceId),
+                        deviceId: cleanDeviceId,
+                        productId: cleanDeviceId,
                         name: itemName,
                         price: itemPrice,
                         quantity: itemQty
@@ -255,7 +304,7 @@ export const addCartItem = async (req, res) => {
 
             return res.status(200).json({
                 success: true,
-                items: updatedCart?.items || [item]
+                items: normalizeCatalogItems(updatedCart?.items || [item])
             });
         }
 
@@ -264,14 +313,17 @@ export const addCartItem = async (req, res) => {
             req.session.cart = [];
         }
 
-        const existingIndex = req.session.cart.findIndex(i => i.deviceId === String(deviceId));
+        const existingIndex = req.session.cart.findIndex(i => i.deviceId === cleanDeviceId);
         if (existingIndex > -1) {
-            req.session.cart[existingIndex].quantity += itemQty;
+            req.session.cart[existingIndex].quantity = Math.min(
+                MAX_ITEM_QTY,
+                (parseInt(req.session.cart[existingIndex].quantity, 10) || 0) + itemQty
+            );
             req.session.cart[existingIndex].price = itemPrice;
             req.session.cart[existingIndex].name = itemName;
         } else {
             req.session.cart.push({
-                deviceId: String(deviceId),
+                deviceId: cleanDeviceId,
                 name: itemName,
                 price: itemPrice,
                 quantity: itemQty
@@ -283,7 +335,7 @@ export const addCartItem = async (req, res) => {
                 console.error('[GUEST_SESSION_SAVE_ERROR]:', err);
                 return res.status(500).json({ success: false, message: 'Could not persist basket.' });
             }
-            return res.status(200).json({ success: true, items: req.session.cart });
+            return res.status(200).json({ success: true, items: normalizeCatalogItems(req.session.cart) });
         });
 
     } catch (error) {
@@ -296,8 +348,23 @@ export const addCartItem = async (req, res) => {
 export const updateCartItemQty = async (req, res) => {
     try {
         const userId = getSessionUserId(req);
-        const { deviceId, quantity } = req.body;
+        const { deviceId, quantity } = req.body || {};
+
+        if (typeof deviceId !== 'string' || !deviceId.trim()) {
+            return res.status(400).json({ success: false, message: 'Invalid product ID.' });
+        }
+
+        const cleanDeviceId = deviceId.trim();
         const targetQty = parseInt(quantity, 10);
+
+        if (Number.isNaN(targetQty) || targetQty > MAX_ITEM_QTY) {
+            return res.status(400).json({ success: false, message: `Quantity must be at most ${MAX_ITEM_QTY}.` });
+        }
+
+        const catalogItem = targetQty > 0 ? PRODUCTS_CATALOG[cleanDeviceId] : null;
+        if (targetQty > 0 && !catalogItem) {
+            return res.status(400).json({ success: false, message: 'Invalid or unknown product.' });
+        }
 
         if (userId) {
             const cart = await prisma.cart.findUnique({ where: { userId } });
@@ -305,16 +372,20 @@ export const updateCartItemQty = async (req, res) => {
 
             if (targetQty <= 0) {
                 await prisma.cartItem.deleteMany({
-                    where: { cartId: cart.id, deviceId: String(deviceId) }
+                    where: { cartId: cart.id, deviceId: cleanDeviceId }
                 });
             } else {
                 const existing = await prisma.cartItem.findFirst({
-                    where: { cartId: cart.id, deviceId: String(deviceId) }
+                    where: { cartId: cart.id, deviceId: cleanDeviceId }
                 });
                 if (existing) {
                     await prisma.cartItem.update({
                         where: { id: existing.id },
-                        data: { quantity: targetQty }
+                        data: {
+                            quantity: targetQty,
+                            price: Number(catalogItem.price),
+                            name: catalogItem.name,
+                        }
                     });
                 }
             }
@@ -324,10 +395,14 @@ export const updateCartItemQty = async (req, res) => {
         if (!Array.isArray(req.session.cart)) req.session.cart = [];
 
         if (targetQty <= 0) {
-            req.session.cart = req.session.cart.filter(i => i.deviceId !== String(deviceId));
+            req.session.cart = req.session.cart.filter(i => i.deviceId !== cleanDeviceId);
         } else {
-            const item = req.session.cart.find(i => i.deviceId === String(deviceId));
-            if (item) item.quantity = targetQty;
+            const item = req.session.cart.find(i => i.deviceId === cleanDeviceId);
+            if (item) {
+                item.quantity = targetQty;
+                item.price = Number(catalogItem.price);
+                item.name = catalogItem.name;
+            }
         }
 
         req.session.save((err) => {
@@ -398,28 +473,28 @@ export const clearCart = async (req, res) => {
 export const createPaymentOrder = async (req, res) => {
     try {
         const userId = getSessionUserId(req);
-        let cartItems = [];
-
-        if (userId) {
-            const cart = await prisma.cart.findUnique({
-                where: { userId },
-                include: { items: true }
-            });
-            cartItems = cart?.items || [];
-        } else {
-            cartItems = req.session.cart || [];
+        if (!userId) {
+            return res.status(401).json({ success: false, message: 'Please sign in to proceed with checkout.' });
         }
 
-        if (cartItems.length === 0) {
-            return res.status(400).json({ success: false, message: 'Your basket is currently empty.' });
+        const cart = await prisma.cart.findUnique({
+            where: { userId },
+            include: { items: true }
+        });
+        const rawItems = cart?.items || [];
+        const verifiedItems = normalizeCatalogItems(rawItems);
+
+        if (verifiedItems.length === 0 || verifiedItems.length !== rawItems.length) {
+            return res.status(400).json({
+                success: false,
+                message: verifiedItems.length === 0
+                    ? 'Your basket is currently empty.'
+                    : 'Your cart contains an invalid product. Please review your cart.'
+            });
         }
 
         // Always calculate subtotal against the authoritative server catalog
-        const subtotal = cartItems.reduce((acc, item) => {
-            const catalogItem = PRODUCTS_CATALOG[item.deviceId];
-            const verifiedPrice = catalogItem ? catalogItem.price : Number(item.price);
-            return acc + (verifiedPrice * (item.quantity || 1));
-        }, 0);
+        const subtotal = verifiedItems.reduce((acc, item) => acc + (item.price * item.quantity), 0);
 
         const tax = Math.round(subtotal * 0.18);
         const grandTotal = subtotal + tax;
@@ -431,20 +506,46 @@ export const createPaymentOrder = async (req, res) => {
             return res.status(400).json({ success: false, message: 'Invalid payment amount.' });
         }
 
+        const cartDigest = computeCartDigest(verifiedItems);
         const { instance: razorpay, key_id } = getRazorpayClient();
 
         const razorpayOrder = await razorpay.orders.create({
             amount: totalPaise,
             currency: 'INR',
             receipt: `rcpt_${Date.now().toString().slice(-8)}`,
+            notes: {
+                userId: String(userId),
+                cartDigest,
+            },
         });
 
-        return res.status(200).json({
-            success: true,
+        // Bind exact snapshotted products, quantities, digest, and total to the user's server-side session
+        req.session.pendingRazorpayOrder = {
             orderId: razorpayOrder.id,
             amount: razorpayOrder.amount,
             currency: razorpayOrder.currency,
-            key: key_id
+            cartDigest,
+            items: verifiedItems.map(({ deviceId, name, price, quantity }) => ({
+                deviceId,
+                name,
+                price,
+                quantity,
+            })),
+            createdAt: Date.now(),
+        };
+
+        return req.session.save((err) => {
+            if (err) {
+                console.error('[ORDER_SESSION_SAVE_ERROR]:', err);
+                return res.status(500).json({ success: false, message: 'Could not initialize order session.' });
+            }
+            return res.status(200).json({
+                success: true,
+                orderId: razorpayOrder.id,
+                amount: razorpayOrder.amount,
+                currency: razorpayOrder.currency,
+                key: key_id
+            });
         });
     } catch (error) {
         console.error('[RAZORPAY_CREATE_ORDER_ERROR]:', {
@@ -466,80 +567,180 @@ export const createPaymentOrder = async (req, res) => {
 
 // POST /api/cart/verify-payment
 export const verifyPaymentAndNotify = async (req, res) => {
+    let lockPaymentId = null;
     try {
         const userId = getSessionUserId(req);
+        if (!userId) {
+            return res.status(401).json({ success: false, message: 'Authentication required to verify payment.' });
+        }
+
         const {
             razorpay_order_id,
             razorpay_payment_id,
             razorpay_signature,
             shippingData
-        } = req.body;
+        } = req.body || {};
 
-        if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature || !shippingData) {
+        if (
+            typeof razorpay_order_id !== 'string' || !razorpay_order_id.trim() ||
+            typeof razorpay_payment_id !== 'string' || !razorpay_payment_id.trim() ||
+            typeof razorpay_signature !== 'string' || !razorpay_signature.trim() ||
+            !shippingData || typeof shippingData !== 'object' || Array.isArray(shippingData)
+        ) {
             return res.status(400).json({ success: false, message: 'Missing payment verification parameters.' });
         }
 
-        const { key_secret } = getRazorpayClient();
+        const orderId = razorpay_order_id.trim();
+        const paymentId = razorpay_payment_id.trim();
+        const signature = razorpay_signature.trim();
+
+        const requiredShipping = ['fullName', 'email', 'phone', 'address', 'city', 'state', 'pincode'];
+        for (const field of requiredShipping) {
+            if (typeof shippingData[field] !== 'string' || !shippingData[field].trim()) {
+                return res.status(400).json({ success: false, message: 'Please complete all required shipping details.' });
+            }
+        }
+
+        const customerEmail = shippingData.email.trim().toLowerCase();
+        if (!isValidEmail(customerEmail)) {
+            return res.status(400).json({ success: false, message: 'Please provide a valid email address.' });
+        }
+
+        const sanitizedShipping = {
+            fullName: shippingData.fullName.trim().slice(0, 120),
+            email: customerEmail,
+            phone: shippingData.phone.trim().slice(0, 20),
+            address: shippingData.address.trim().slice(0, 400),
+            city: shippingData.city.trim().slice(0, 100),
+            state: shippingData.state.trim().slice(0, 100),
+            pincode: shippingData.pincode.trim().slice(0, 10),
+            gstin: typeof shippingData.gstin === 'string' ? shippingData.gstin.trim().slice(0, 20) : '',
+        };
+
+        // Prevent replay attacks and concurrent double submissions
+        if (processedPayments.has(paymentId) || inFlightPayments.has(paymentId)) {
+            return res.status(409).json({ success: false, message: 'This payment has already been processed.' });
+        }
+
+        const { instance: razorpay, key_secret } = getRazorpayClient();
 
         // 1. Authenticate HMAC SHA256 Signature using constant-time comparison (prevents timing attacks)
-        const body = `${razorpay_order_id}|${razorpay_payment_id}`;
+        const body = `${orderId}|${paymentId}`;
         const expectedSignature = crypto
             .createHmac('sha256', key_secret)
             .update(body)
             .digest('hex');
 
         const expectedBuffer = Buffer.from(expectedSignature, 'utf8');
-        const clientBuffer = Buffer.from(razorpay_signature, 'utf8');
+        const clientBuffer = Buffer.from(signature, 'utf8');
 
         if (expectedBuffer.length !== clientBuffer.length || !crypto.timingSafeEqual(expectedBuffer, clientBuffer)) {
-            console.error('[SECURITY_ALERT] Invalid signature detected for payment:', razorpay_payment_id);
+            console.error('[SECURITY_ALERT] Invalid signature detected for payment:', paymentId);
             return res.status(400).json({ success: false, message: 'Payment verification failed: invalid signature.' });
         }
 
-        // 2. Retrieve Items and guarantee accurate names and prices
-        let cartItems = [];
-        if (userId) {
-            const cart = await prisma.cart.findUnique({
-                where: { userId },
-                include: { items: true }
-            });
-            cartItems = cart?.items || [];
-        } else {
-            cartItems = req.session.cart || [];
+        // 2. Verify pending order binding in session (when present)
+        const pendingOrder = req.session?.pendingRazorpayOrder;
+        if (!pendingOrder || pendingOrder.orderId !== orderId) {
+            console.error('[SECURITY_ALERT] Order mismatch or missing pending session order:', orderId);
+            return res.status(400).json({ success: false, message: 'Order verification failed. Please retry checkout.' });
         }
 
-        // Ensure email displays verified catalog details
-        const verifiedItems = cartItems.map(item => {
-            const cat = PRODUCTS_CATALOG[item.deviceId];
-            return {
-                ...item,
-                name: cat ? cat.name : item.name,
-                price: cat ? cat.price : item.price
-            };
-        });
+        inFlightPayments.add(paymentId);
+        lockPaymentId = paymentId;
 
-        const subtotal = verifiedItems.reduce((acc, item) => acc + (Number(item.price) * (item.quantity || 1)), 0);
+        // 3. Retrieve cart items and verify exact product/quantity match against the order snapshot
+        const cart = await prisma.cart.findUnique({
+            where: { userId },
+            include: { items: true }
+        });
+        const currentItems = normalizeCatalogItems(cart?.items || []);
+
+        if (currentItems.length === 0) {
+            return res.status(400).json({ success: false, message: 'Your basket is empty or this order was already completed.' });
+        }
+
+        const currentDigest = computeCartDigest(currentItems);
+        const snapshotItems = normalizeCatalogItems(pendingOrder.items || []);
+        const snapshotDigest = computeCartDigest(snapshotItems);
+
+        if (
+            snapshotItems.length === 0 ||
+            currentDigest !== pendingOrder.cartDigest ||
+            snapshotDigest !== pendingOrder.cartDigest
+        ) {
+            console.error('[SECURITY_ALERT] Cart contents modified between order creation and payment verification:', orderId);
+            return res.status(400).json({
+                success: false,
+                message: 'Your cart changed after initiating payment. Please contact support with your Payment ID if charged.'
+            });
+        }
+
+        const verifiedItems = snapshotItems;
+        const subtotal = verifiedItems.reduce((acc, item) => acc + (item.price * item.quantity), 0);
         const tax = Math.round(subtotal * 0.18);
         const grandTotal = subtotal + tax;
+        const expectedPaise = Math.round(grandTotal * 100);
 
-        // 3. Dispatch separate notifications to customer and ADMIN_EMAIL
-        await dispatchOrderReceipts({
-            customerEmail: shippingData.email.trim().toLowerCase(),
-            shippingData,
-            cartItems: verifiedItems,
-            grandTotal,
-            subtotal,
-            tax,
-            paymentId: razorpay_payment_id,
-            orderId: razorpay_order_id
-        });
+        // 4. Authoritatively verify order ownership, product digest, payment status, and amount via Razorpay API
+        const [rzpOrder, rzpPayment] = await Promise.all([
+            razorpay.orders.fetch(orderId),
+            razorpay.payments.fetch(paymentId),
+        ]);
 
-        // 4. Wipe Basket After Confirmed Payment
-        if (userId) {
-            const userCart = await prisma.cart.findUnique({ where: { userId } });
-            if (userCart) {
-                await prisma.cartItem.deleteMany({ where: { cartId: userCart.id } });
-            }
+        if (rzpOrder?.notes?.userId !== String(userId)) {
+            console.error('[SECURITY_ALERT] Razorpay order ownership mismatch:', orderId);
+            return res.status(403).json({ success: false, message: 'Payment order does not belong to this account.' });
+        }
+
+        if (
+            !rzpPayment ||
+            rzpPayment.order_id !== orderId ||
+            rzpOrder?.notes?.cartDigest !== pendingOrder.cartDigest ||
+            !['captured', 'authorized'].includes(rzpPayment.status) ||
+            rzpPayment.currency !== 'INR' ||
+            Number(rzpPayment.amount) !== expectedPaise ||
+            Number(rzpOrder.amount) !== expectedPaise ||
+            Number(pendingOrder.amount) !== expectedPaise
+        ) {
+            console.error('[SECURITY_ALERT] Razorpay payment verification mismatch:', {
+                orderId,
+                paymentId,
+                status: rzpPayment?.status,
+                paymentAmount: rzpPayment?.amount,
+                orderAmount: rzpOrder?.amount,
+                expectedPaise,
+            });
+            return res.status(400).json({ success: false, message: 'Payment details do not match order total.' });
+        }
+
+        // Mark payment consumed BEFORE dispatching emails / wiping cart to prevent replay
+        if (processedPayments.size >= 50000) {
+            const oldestKey = processedPayments.keys().next().value;
+            if (oldestKey !== undefined) processedPayments.delete(oldestKey);
+        }
+        processedPayments.set(paymentId, Date.now());
+        delete req.session.pendingRazorpayOrder;
+
+        // 5. Wipe Basket After Confirmed Payment
+        if (cart) {
+            await prisma.cartItem.deleteMany({ where: { cartId: cart.id } });
+        }
+
+        // 6. Dispatch separate notifications to customer and ADMIN_EMAIL
+        try {
+            await dispatchOrderReceipts({
+                customerEmail,
+                shippingData: sanitizedShipping,
+                cartItems: verifiedItems,
+                grandTotal,
+                subtotal,
+                tax,
+                paymentId,
+                orderId
+            });
+        } catch (mailErr) {
+            console.error('[ORDER_EMAIL_DISPATCH_ERROR]:', mailErr);
         }
 
         req.session.cart = [];
@@ -554,5 +755,9 @@ export const verifyPaymentAndNotify = async (req, res) => {
     } catch (error) {
         console.error('[PAYMENT_VERIFY_ERROR]:', error);
         return res.status(500).json({ success: false, message: 'Server error processing payment verification.' });
+    } finally {
+        if (lockPaymentId) {
+            inFlightPayments.delete(lockPaymentId);
+        }
     }
 };

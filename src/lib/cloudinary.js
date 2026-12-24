@@ -18,7 +18,7 @@ export const uploadAvatar = multer({
         fileSize: 2 * 1024 * 1024, // 2MB max file size
     },
     fileFilter: (req, file, cb) => {
-        const allowedMimeTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+        const allowedMimeTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif'];
         if (allowedMimeTypes.includes(file.mimetype)) {
             cb(null, true);
         } else {

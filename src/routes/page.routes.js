@@ -1,17 +1,11 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
-import multer from 'multer';
 import prisma from '../lib/prisma.js';
 import { requireAuth, redirectIfAuth, ensureAuth } from '../middleware/auth.middleware.js';
-import { uploadToCloudinary, extractPublicId, deleteFromCloudinary } from '../lib/cloudinary.js';
+import { verifyMultipartCsrf } from '../middleware/security.middleware.js';
+import { uploadAvatar, uploadToCloudinary, extractPublicId, deleteFromCloudinary } from '../lib/cloudinary.js';
 
 const router = Router();
-
-// Multer memory storage configuration for 2MB avatar uploads
-const upload = multer({
-    storage: multer.memoryStorage(),
-    limits: { fileSize: 2 * 1024 * 1024 }
-});
 
 // Public Views
 router.get('/', (req, res) => {
@@ -148,11 +142,17 @@ router.get('/profile', requireAuth, async (req, res) => {
 
         const cartCount = user.cart?.items?.reduce((sum, item) => sum + item.quantity, 0) || 0;
 
+        // Never expose the bcrypt password hash to the EJS template layer
+        const safeUser = {
+            ...user,
+            password: Boolean(user.password),
+        };
+
         res.render('pages/profile', {
             layout: 'layouts/base',
             title: 'User Profile | ROINAX GLOBAL',
             extraCss: '/css/profile.css',
-            user,
+            user: safeUser,
             cartCount,
             success_msg: req.flash ? req.flash('success_msg') : null,
             error_msg: req.flash ? req.flash('error_msg') : null
@@ -163,8 +163,18 @@ router.get('/profile', requireAuth, async (req, res) => {
     }
 });
 
-// POST /profile/avatar - Cloudinary Avatar Upload
-router.post('/profile/avatar', requireAuth, upload.single('avatar'), async (req, res) => {
+// POST /profile/avatar - Cloudinary Avatar Upload (uses image-only multer filter)
+const handleAvatarUploadMiddleware = (req, res, next) => {
+    uploadAvatar.single('avatar')(req, res, (err) => {
+        if (err) {
+            if (req.flash) req.flash('error_msg', err.message || 'Invalid image file.');
+            return res.redirect('/profile');
+        }
+        return next();
+    });
+};
+
+router.post('/profile/avatar', requireAuth, handleAvatarUploadMiddleware, verifyMultipartCsrf, async (req, res) => {
     try {
         const userId = req.session.userId || req.session.user?.id;
 
@@ -209,16 +219,26 @@ router.post('/profile/avatar', requireAuth, upload.single('avatar'), async (req,
 router.post('/profile/update', requireAuth, async (req, res) => {
     try {
         const userId = req.session.userId || req.session.user?.id;
-        const { firstName, lastName, phone, dob, gender } = req.body;
+        const { firstName, lastName, phone, dob, gender } = req.body || {};
+
+        let parsedDob = null;
+        if (typeof dob === 'string' && dob.trim()) {
+            const d = new Date(dob);
+            if (Number.isNaN(d.getTime())) {
+                if (req.flash) req.flash('error_msg', 'Invalid date of birth.');
+                return res.redirect('/profile');
+            }
+            parsedDob = d;
+        }
 
         const updated = await prisma.user.update({
             where: { id: userId },
             data: {
-                firstName: firstName ? firstName.trim() : null,
-                lastName: lastName ? lastName.trim() : null,
-                phone: phone ? phone.trim() : null,
-                dob: dob ? new Date(dob) : null,
-                gender: gender || null
+                firstName: typeof firstName === 'string' && firstName.trim() ? firstName.trim().slice(0, 80) : null,
+                lastName: typeof lastName === 'string' && lastName.trim() ? lastName.trim().slice(0, 80) : null,
+                phone: typeof phone === 'string' && phone.trim() ? phone.trim().slice(0, 20) : null,
+                dob: parsedDob,
+                gender: typeof gender === 'string' && gender.trim() ? gender.trim().slice(0, 30) : null
             }
         });
 
@@ -241,10 +261,10 @@ router.post('/profile/update', requireAuth, async (req, res) => {
 router.post('/profile/update-password', requireAuth, async (req, res) => {
     try {
         const userId = req.session.userId || req.session.user?.id;
-        const { currentPassword, newPassword, confirmPassword } = req.body;
+        const { currentPassword, newPassword, confirmPassword } = req.body || {};
 
-        if (!newPassword || newPassword.length < 8) {
-            if (req.flash) req.flash('error_msg', 'Password must be at least 8 characters long.');
+        if (typeof newPassword !== 'string' || newPassword.length < 8 || newPassword.length > 128) {
+            if (req.flash) req.flash('error_msg', 'Password must be between 8 and 128 characters long.');
             return res.redirect('/profile');
         }
 
@@ -256,7 +276,7 @@ router.post('/profile/update-password', requireAuth, async (req, res) => {
         const user = await prisma.user.findUnique({ where: { id: userId } });
 
         if (user.password) {
-            if (!currentPassword) {
+            if (typeof currentPassword !== 'string' || !currentPassword) {
                 if (req.flash) req.flash('error_msg', 'Current password is required.');
                 return res.redirect('/profile');
             }

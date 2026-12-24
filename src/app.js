@@ -1,4 +1,5 @@
 import express from 'express';
+import crypto from 'crypto';
 import helmet from 'helmet';
 import session from 'express-session';
 import path from 'path';
@@ -7,6 +8,7 @@ import expressLayouts from 'express-ejs-layouts';
 import { PrismaSessionStore } from '@quixo3/prisma-session-store';
 
 import prisma from './lib/prisma.js';
+import { csrfProtection } from './middleware/security.middleware.js';
 import authRoutes from './routes/auth.routes.js';
 import pageRoutes from './routes/page.routes.js';
 import cartRoutes from './routes/cart.routes.js';
@@ -42,10 +44,19 @@ app.set('layout', 'layouts/base');
 // 1. Session middleware MUST run before ANY routes are mounted
 const isProd = process.env.NODE_ENV === 'production';
 
+let sessionSecret = process.env.SESSION_SECRET;
+if (!sessionSecret || sessionSecret.length < 16) {
+  if (isProd) {
+    throw new Error('[SECURITY] SESSION_SECRET must be set and at least 16 characters in production.');
+  }
+  console.warn('[SECURITY] SESSION_SECRET missing or short in development; using ephemeral random secret.');
+  sessionSecret = crypto.randomBytes(32).toString('hex');
+}
+
 app.use(
   session({
     name: 'roinax_sid',
-    secret: process.env.SESSION_SECRET || 'roinax_session_secret_key_2026',
+    secret: sessionSecret,
     resave: false,
     saveUninitialized: false,
     store: new PrismaSessionStore(prisma, {
@@ -56,13 +67,16 @@ app.use(
     cookie: {
       httpOnly: true,
       secure: isProd, // Must be FALSE on http://localhost:3000
-      sameSite: isProd ? 'none' : 'lax',
+      sameSite: 'lax',
       maxAge: 1000 * 60 * 60 * 24 * 7, // 7 days
     },
   })
 );
 
-// 2. Global locals middleware (makes session state available across all EJS templates)
+// 2. CSRF protection (HttpOnly SameSite=Lax cookie + Origin check + token verification)
+app.use(csrfProtection);
+
+// 3. Global locals middleware (makes session state available across all EJS templates)
 app.use((req, res, next) => {
   res.locals.user = req.session?.user || null;
   res.locals.userId = req.session?.userId || null;
@@ -101,7 +115,7 @@ app.use((err, req, res, next) => {
   if (req.xhr || req.headers.accept?.includes('application/json')) {
     return res.status(status).json({
       success: false,
-      message: err.message || 'Internal server error.',
+      message: status >= 500 ? 'Internal server error.' : (err.message || 'Request failed.'),
     });
   }
 

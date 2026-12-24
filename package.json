@@ -11,7 +11,6 @@
   "dependencies": {
     "@prisma/client": "^5.22.0",
     "@quixo3/prisma-session-store": "^3.1.21",
-    "bcrypt": "^5.1.1",
     "bcryptjs": "^3.0.3",
     "cloudinary": "^2.11.0",
     "dotenv": "^16.4.5",
@@ -27,7 +26,6 @@
     "razorpay": "^2.9.8"
   },
   "devDependencies": {
-    "prism": "^4.1.2",
     "prisma": "^5.22.0"
   }
 }
