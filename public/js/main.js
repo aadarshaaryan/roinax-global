@@ -198,3 +198,10 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 });
+
+// Keep header auth state fresh when returning via browser Back/Forward cache
+window.addEventListener('pageshow', (event) => {
+    if (event.persisted) {
+        checkAuthStatus();
+    }
+});

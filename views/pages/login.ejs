@@ -96,7 +96,7 @@
             </div>
             <div class="input-wrap" style="margin-bottom: 14px;">
                 <i class="fa-solid fa-lock input-icon"></i>
-                <input type="password" id="resetNewPassword" placeholder="New Password (min 6 chars)">
+                <input type="password" id="resetNewPassword" placeholder="New Password (min 8 chars)" minlength="8">
             </div>
             <button type="button" id="btnConfirmReset" class="btn-auth-submit">Update Password</button>
         </div>
@@ -171,12 +171,28 @@
         // 3. Forgot Password Modal
         const forgotModal = document.getElementById('forgotModal');
         const forgotLink = document.querySelector('a[href="/forgot-password"]');
+        const forgotStep1 = document.getElementById('forgotStep1');
+        const forgotStep2 = document.getElementById('forgotStep2');
+        const forgotEmailInput = document.getElementById('forgotEmail');
+        const resetOtpInput = document.getElementById('resetOtp');
+        const resetNewPasswordInput = document.getElementById('resetNewPassword');
         let targetResetEmail = '';
+
+        function resetForgotModalState() {
+            if (forgotStep1) forgotStep1.style.display = 'block';
+            if (forgotStep2) forgotStep2.style.display = 'none';
+            if (forgotEmailInput) forgotEmailInput.value = '';
+            if (resetOtpInput) resetOtpInput.value = '';
+            if (resetNewPasswordInput) resetNewPasswordInput.value = '';
+            targetResetEmail = '';
+        }
 
         if (forgotLink && forgotModal) {
             forgotLink.addEventListener('click', (e) => {
                 e.preventDefault();
+                resetForgotModalState();
                 forgotModal.style.display = 'flex';
+                if (forgotEmailInput) forgotEmailInput.focus();
             });
         }
 
@@ -184,26 +200,38 @@
         if (btnCloseForgot && forgotModal) {
             btnCloseForgot.addEventListener('click', () => {
                 forgotModal.style.display = 'none';
+                resetForgotModalState();
             });
         }
 
         const btnSendForgotOtp = document.getElementById('btnSendForgotOtp');
         if (btnSendForgotOtp) {
             btnSendForgotOtp.addEventListener('click', async () => {
-                targetResetEmail = document.getElementById('forgotEmail').value.trim();
+                targetResetEmail = forgotEmailInput ? forgotEmailInput.value.trim() : '';
                 if (!targetResetEmail) return alert('Please enter your email.');
 
-                const res = await fetch('/api/auth/forgot-password-otp', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ email: targetResetEmail })
-                });
-                const data = await res.json();
-                if (res.ok && data.success) {
-                    document.getElementById('forgotStep1').style.display = 'none';
-                    document.getElementById('forgotStep2').style.display = 'block';
-                } else {
-                    alert(data.message || 'Failed to dispatch code.');
+                btnSendForgotOtp.disabled = true;
+                btnSendForgotOtp.innerHTML = '<span>Sending Code...</span> <i class="fa-solid fa-spinner fa-spin"></i>';
+
+                try {
+                    const res = await fetch('/api/auth/forgot-password-otp', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ email: targetResetEmail })
+                    });
+                    const data = await res.json();
+                    if (res.ok && data.success) {
+                        if (forgotStep1) forgotStep1.style.display = 'none';
+                        if (forgotStep2) forgotStep2.style.display = 'block';
+                        if (resetOtpInput) resetOtpInput.focus();
+                    } else {
+                        alert(data.message || 'Failed to dispatch code.');
+                    }
+                } catch (err) {
+                    alert('Server connection error. Please try again.');
+                } finally {
+                    btnSendForgotOtp.disabled = false;
+                    btnSendForgotOtp.textContent = 'Send Reset Code';
                 }
             });
         }
@@ -211,24 +239,35 @@
         const btnConfirmReset = document.getElementById('btnConfirmReset');
         if (btnConfirmReset) {
             btnConfirmReset.addEventListener('click', async () => {
-                const otp = document.getElementById('resetOtp').value.trim();
-                const newPassword = document.getElementById('resetNewPassword').value;
+                const otp = resetOtpInput ? resetOtpInput.value.trim() : '';
+                const newPassword = resetNewPasswordInput ? resetNewPasswordInput.value : '';
 
-                if (!otp || newPassword.length < 6) {
-                    return alert('Enter 6-digit OTP and new password (min 6 chars).');
+                if (!otp || newPassword.length < 8) {
+                    return alert('Enter 6-digit OTP and new password (min 8 chars).');
                 }
 
-                const res = await fetch('/api/auth/reset-password', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ email: targetResetEmail, otp, newPassword })
-                });
-                const data = await res.json();
-                if (res.ok && data.success) {
-                    alert('Password reset successful. You can now login.');
-                    if (forgotModal) forgotModal.style.display = 'none';
-                } else {
-                    alert(data.message || 'Reset failed.');
+                btnConfirmReset.disabled = true;
+                btnConfirmReset.innerHTML = '<span>Updating Password...</span> <i class="fa-solid fa-spinner fa-spin"></i>';
+
+                try {
+                    const res = await fetch('/api/auth/reset-password', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ email: targetResetEmail, otp, newPassword })
+                    });
+                    const data = await res.json();
+                    if (res.ok && data.success) {
+                        alert('Password reset successful. You can now login.');
+                        if (forgotModal) forgotModal.style.display = 'none';
+                        resetForgotModalState();
+                    } else {
+                        alert(data.message || 'Reset failed.');
+                    }
+                } catch (err) {
+                    alert('Server connection error. Please try again.');
+                } finally {
+                    btnConfirmReset.disabled = false;
+                    btnConfirmReset.textContent = 'Update Password';
                 }
             });
         }

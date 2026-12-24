@@ -2,10 +2,24 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import prisma from '../lib/prisma.js';
 import { requireAuth, redirectIfAuth, ensureAuth } from '../middleware/auth.middleware.js';
-import { verifyMultipartCsrf } from '../middleware/security.middleware.js';
+import { verifyMultipartCsrf, createRateLimiter } from '../middleware/security.middleware.js';
 import { uploadAvatar, uploadToCloudinary, extractPublicId, deleteFromCloudinary } from '../lib/cloudinary.js';
 
 const router = Router();
+
+const passwordUpdateLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    max: 10,
+    message: 'Too many password update attempts. Please try again later.',
+});
+
+// Ensure session (including req.flash) is persisted before redirecting
+const redirectWithFlash = (req, res, url = '/profile') => {
+    if (req.session && typeof req.session.save === 'function') {
+        return req.session.save(() => res.redirect(url));
+    }
+    return res.redirect(url);
+};
 
 // Public Views
 router.get('/', (req, res) => {
@@ -137,6 +151,7 @@ router.get('/profile', requireAuth, async (req, res) => {
 
         if (!user) {
             req.session.destroy();
+            res.clearCookie('roinax_sid', { path: '/' });
             return res.redirect('/login');
         }
 
@@ -168,7 +183,7 @@ const handleAvatarUploadMiddleware = (req, res, next) => {
     uploadAvatar.single('avatar')(req, res, (err) => {
         if (err) {
             if (req.flash) req.flash('error_msg', err.message || 'Invalid image file.');
-            return res.redirect('/profile');
+            return redirectWithFlash(req, res, '/profile');
         }
         return next();
     });
@@ -180,7 +195,7 @@ router.post('/profile/avatar', requireAuth, handleAvatarUploadMiddleware, verify
 
         if (!req.file) {
             if (req.flash) req.flash('error_msg', 'No file was chosen for upload.');
-            return res.redirect('/profile');
+            return redirectWithFlash(req, res, '/profile');
         }
 
         const existingUser = await prisma.user.findUnique({
@@ -207,11 +222,11 @@ router.post('/profile/avatar', requireAuth, handleAvatarUploadMiddleware, verify
         }
 
         if (req.flash) req.flash('success_msg', 'Profile photo updated successfully.');
-        res.redirect('/profile');
+        return redirectWithFlash(req, res, '/profile');
     } catch (err) {
         console.error('Avatar upload error:', err);
         if (req.flash) req.flash('error_msg', 'Failed to upload photo to Cloudinary.');
-        res.redirect('/profile');
+        return redirectWithFlash(req, res, '/profile');
     }
 });
 
@@ -226,7 +241,7 @@ router.post('/profile/update', requireAuth, async (req, res) => {
             const d = new Date(dob);
             if (Number.isNaN(d.getTime())) {
                 if (req.flash) req.flash('error_msg', 'Invalid date of birth.');
-                return res.redirect('/profile');
+                return redirectWithFlash(req, res, '/profile');
             }
             parsedDob = d;
         }
@@ -249,41 +264,48 @@ router.post('/profile/update', requireAuth, async (req, res) => {
         }
 
         if (req.flash) req.flash('success_msg', 'Personal details updated successfully.');
-        res.redirect('/profile');
+        return redirectWithFlash(req, res, '/profile');
     } catch (err) {
         console.error('Update Profile Error:', err);
         if (req.flash) req.flash('error_msg', 'Failed to update personal details.');
-        res.redirect('/profile');
+        return redirectWithFlash(req, res, '/profile');
     }
 });
 
 // POST /profile/update-password - Update Login Password
-router.post('/profile/update-password', requireAuth, async (req, res) => {
+router.post('/profile/update-password', requireAuth, passwordUpdateLimiter, async (req, res) => {
+    const wantsJson = req.xhr || req.headers.accept?.includes('application/json');
+    const fail = (status, msg) => {
+        if (wantsJson) return res.status(status).json({ success: false, message: msg });
+        if (req.flash) req.flash('error_msg', msg);
+        return redirectWithFlash(req, res, '/profile');
+    };
+
     try {
         const userId = req.session.userId || req.session.user?.id;
         const { currentPassword, newPassword, confirmPassword } = req.body || {};
 
         if (typeof newPassword !== 'string' || newPassword.length < 8 || newPassword.length > 128) {
-            if (req.flash) req.flash('error_msg', 'Password must be between 8 and 128 characters long.');
-            return res.redirect('/profile');
+            return fail(400, 'Password must be between 8 and 128 characters long.');
         }
 
         if (newPassword !== confirmPassword) {
-            if (req.flash) req.flash('error_msg', 'New passwords do not match.');
-            return res.redirect('/profile');
+            return fail(400, 'New passwords do not match.');
         }
 
         const user = await prisma.user.findUnique({ where: { id: userId } });
+        if (!user) {
+            return fail(401, 'User session no longer valid.');
+        }
 
-        if (user.password) {
+        const hadPassword = Boolean(user.password);
+        if (hadPassword) {
             if (typeof currentPassword !== 'string' || !currentPassword) {
-                if (req.flash) req.flash('error_msg', 'Current password is required.');
-                return res.redirect('/profile');
+                return fail(400, 'Current password is required.');
             }
             const match = await bcrypt.compare(currentPassword, user.password);
             if (!match) {
-                if (req.flash) req.flash('error_msg', 'Current password is incorrect.');
-                return res.redirect('/profile');
+                return fail(400, 'Current password is incorrect.');
             }
         }
 
@@ -293,12 +315,19 @@ router.post('/profile/update-password', requireAuth, async (req, res) => {
             data: { password: hashedPassword }
         });
 
+        if (wantsJson) {
+            return res.status(200).json({
+                success: true,
+                message: 'Password updated successfully.',
+                firstPasswordSet: !hadPassword
+            });
+        }
+
         if (req.flash) req.flash('success_msg', 'Password updated successfully.');
-        res.redirect('/profile');
+        return redirectWithFlash(req, res, '/profile');
     } catch (err) {
         console.error('Update Password Error:', err);
-        if (req.flash) req.flash('error_msg', 'Failed to update password.');
-        res.redirect('/profile');
+        return fail(500, 'Failed to update password.');
     }
 });
 
@@ -325,6 +354,10 @@ router.get('/terms-and-conditions', (req, res) => {
         extraCss: '/css/policies.css'
     });
 });
+
+// Aliases so short policy URLs never 404
+router.get('/privacy', (req, res) => res.redirect(301, '/privacy-policy'));
+router.get('/terms', (req, res) => res.redirect(301, '/terms-and-conditions'));
 
 router.get('/refund-and-cancellation', (req, res) => {
     res.render('pages/refund-and-cancellation', {

@@ -76,7 +76,29 @@ app.use(
 // 2. CSRF protection (HttpOnly SameSite=Lax cookie + Origin check + token verification)
 app.use(csrfProtection);
 
-// 3. Global locals middleware (makes session state available across all EJS templates)
+// 3. Session-backed flash helper (ensures /profile error & success alerts persist across redirects)
+app.use((req, res, next) => {
+  if (req.session) {
+    req.flash = (type, msg) => {
+      if (!req.session.flash || typeof req.session.flash !== 'object') {
+        req.session.flash = {};
+      }
+      if (msg !== undefined) {
+        if (!Array.isArray(req.session.flash[type])) {
+          req.session.flash[type] = [];
+        }
+        req.session.flash[type].push(msg);
+        return req.session.flash[type];
+      }
+      const msgs = Array.isArray(req.session.flash[type]) ? req.session.flash[type] : [];
+      delete req.session.flash[type];
+      return msgs;
+    };
+  }
+  next();
+});
+
+// 4. Global locals middleware (makes session state available across all EJS templates)
 app.use((req, res, next) => {
   res.locals.user = req.session?.user || null;
   res.locals.userId = req.session?.userId || null;

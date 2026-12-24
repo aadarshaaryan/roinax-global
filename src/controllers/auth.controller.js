@@ -803,7 +803,7 @@ export const getMe = async (req, res) => {
 
     if (!user) {
       req.session.destroy();
-      res.clearCookie('roinax_sid');
+      res.clearCookie('roinax_sid', { path: '/' });
       return res.status(200).json({
         success: true,
         authenticated: false,

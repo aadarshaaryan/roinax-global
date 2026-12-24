@@ -1,3 +1,4 @@
+<% const isAuthenticated = Boolean(locals.userId || (locals.user && locals.user.id)); %>
 <header class="site-header" id="siteHeader">
     <div class="container header-inner">
         <a href="/" class="brand">
@@ -31,11 +32,11 @@
 
                 <!-- Mobile Auth Navigation -->
                 <li class="mobile-cta">
-                    <div id="mobile-guest-actions" class="mobile-auth-group">
+                    <div id="mobile-guest-actions" class="mobile-auth-group" style="<%= isAuthenticated ? 'display: none;' : 'display: flex;' %>">
                         <a href="/login" class="btn btn-outline-dark-sm">Sign In</a>
                         <a href="/signup" class="btn btn-green-sm">Sign Up <i class="fa-solid fa-arrow-right"></i></a>
                     </div>
-                    <div id="mobile-user-actions" class="mobile-auth-group" style="display: none;">
+                    <div id="mobile-user-actions" class="mobile-auth-group" style="<%= isAuthenticated ? 'display: flex;' : 'display: none;' %>">
                         <a href="/profile" class="btn btn-green-sm">
                             <i class="fa-regular fa-user"></i> Profile
                         </a>
@@ -46,13 +47,13 @@
 
         <div class="header-actions">
             <!-- Desktop Guest State (Sign In + Sign Up) -->
-            <div id="desktop-guest-actions" class="auth-buttons-group">
+            <div id="desktop-guest-actions" class="auth-buttons-group" style="<%= isAuthenticated ? 'display: none;' : 'display: flex;' %>">
                 <a href="/login" class="btn btn-ghost">Sign In</a>
                 <a href="/signup" class="btn btn-green btn-sm">Sign Up <i class="fa-solid fa-arrow-right"></i></a>
             </div>
 
             <!-- Desktop Authenticated State (Profile Only) -->
-            <div id="desktop-user-actions" class="auth-buttons-group" style="display: none;">
+            <div id="desktop-user-actions" class="auth-buttons-group" style="<%= isAuthenticated ? 'display: flex;' : 'display: none;' %>">
                 <a href="/profile" class="btn btn-green btn-sm">
                     <i class="fa-regular fa-user"></i> Profile
                 </a>
