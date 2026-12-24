@@ -33,22 +33,43 @@ const tokensMatch = (expected, received) => {
   return crypto.timingSafeEqual(a, b);
 };
 
-// Verify Origin or Referer matches the request host when present
-const urlMatchesRequest = (rawUrl, req) => {
-  const hostHeader = (req.get('host') || '').trim().toLowerCase();
-  const parsed = new URL(rawUrl);
+// Normalize a Host / X-Forwarded-Host value using the candidate URL's protocol so :80/:443 match cleanly
+const normalizeHostForProtocol = (rawHost, protocol) => {
+  if (!rawHost || typeof rawHost !== 'string') return null;
+  const first = rawHost.split(',')[0].trim().toLowerCase();
+  if (!first) return null;
+  try {
+    return new URL(`${protocol || 'http:'}//${first}`).host.toLowerCase();
+  } catch {
+    return null;
+  }
+};
 
-  if (hostHeader) {
-    return parsed.host.toLowerCase() === hostHeader;
+// Verify Origin or Referer matches an expected host for this request when present
+const urlMatchesRequest = (rawUrl, req) => {
+  const parsed = new URL(rawUrl);
+  const urlHost = parsed.host.toLowerCase();
+  const protocol = parsed.protocol;
+
+  const candidates = [];
+  const hostHeader = normalizeHostForProtocol(req.get('host'), protocol);
+  if (hostHeader) candidates.push(hostHeader);
+
+  if (req.app?.get('trust proxy')) {
+    const forwardedHost = normalizeHostForProtocol(req.get('x-forwarded-host'), protocol);
+    if (forwardedHost) candidates.push(forwardedHost);
   }
 
-  const hostname = (req.hostname || '').trim().toLowerCase();
-  return Boolean(hostname) && parsed.hostname.toLowerCase() === hostname;
+  if (candidates.length === 0 && req.hostname) {
+    candidates.push(String(req.hostname).trim().toLowerCase());
+  }
+
+  return candidates.includes(urlHost);
 };
 
 const isSameOriginRequest = (req) => {
   const origin = req.get('origin');
-  if (origin) {
+  if (origin && origin !== 'null') {
     try {
       return urlMatchesRequest(origin, req);
     } catch {
@@ -57,7 +78,7 @@ const isSameOriginRequest = (req) => {
   }
 
   const referer = req.get('referer');
-  if (referer) {
+  if (referer && referer !== 'null') {
     try {
       return urlMatchesRequest(referer, req);
     } catch {
@@ -65,7 +86,7 @@ const isSameOriginRequest = (req) => {
     }
   }
 
-  // If neither Origin nor Referer is sent by the client, rely on CSRF token validation
+  // If Origin/Referer are absent or opaque ('null'), rely on SameSite=Lax + HttpOnly CSRF token validation
   return true;
 };
 
