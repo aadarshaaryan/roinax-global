@@ -1,7 +1,7 @@
 import crypto from 'crypto';
-import bcrypt from 'bcryptjs';
 import { OAuth2Client } from 'google-auth-library';
 import prisma from '../lib/prisma.js';
+import { hashPassword, comparePassword } from '../lib/password.js';
 import { sendOtpEmail, isValidEmail } from '../lib/mailer.js';
 import { CSRF_COOKIE_NAME, isSafeRedirectPath } from '../middleware/security.middleware.js';
 import { uploadToCloudinary, extractPublicId, deleteFromCloudinary } from '../lib/cloudinary.js';
@@ -188,7 +188,7 @@ export const login = async (req, res) => {
       });
     }
 
-    const isMatch = await bcrypt.compare(password, user.password);
+    const isMatch = await comparePassword(password, user.password);
     if (!isMatch) {
       return res.status(401).json({
         success: false,
@@ -346,7 +346,7 @@ export const verifySignupOtp = async (req, res) => {
       finalLastName = parts.slice(1).join(' ') || '';
     }
 
-    const passwordHash = await bcrypt.hash(password, 12);
+    const passwordHash = await hashPassword(password, 12);
     const user = await prisma.user.create({
       data: {
         firstName: finalFirstName || 'User',
@@ -469,7 +469,7 @@ export const resetPasswordWithOtp = async (req, res) => {
 
     clearOtpAttempts(normalizedEmail, 'FORGOT_PASSWORD');
 
-    const passwordHash = await bcrypt.hash(newPassword, 12);
+    const passwordHash = await hashPassword(newPassword, 12);
     await prisma.user.update({
       where: { email: normalizedEmail },
       data: { password: passwordHash },
@@ -506,12 +506,12 @@ export const changePassword = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Account authenticated via Google OAuth.' });
     }
 
-    const isMatch = await bcrypt.compare(currentPassword, user.password);
+    const isMatch = await comparePassword(currentPassword, user.password);
     if (!isMatch) {
       return res.status(400).json({ success: false, message: 'Current password is incorrect.' });
     }
 
-    const passwordHash = await bcrypt.hash(newPassword, 12);
+    const passwordHash = await hashPassword(newPassword, 12);
     await prisma.user.update({
       where: { id: userId },
       data: { password: passwordHash },

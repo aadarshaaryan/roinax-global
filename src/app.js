@@ -5,9 +5,9 @@ import session from 'express-session';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import expressLayouts from 'express-ejs-layouts';
-import { PrismaSessionStore } from '@quixo3/prisma-session-store';
 
 import prisma from './lib/prisma.js';
+import { ResilientPrismaSessionStore } from './lib/session-store.js';
 import { csrfProtection } from './middleware/security.middleware.js';
 import authRoutes from './routes/auth.routes.js';
 import pageRoutes from './routes/page.routes.js';
@@ -32,8 +32,17 @@ app.use(express.urlencoded({ extended: true }));
 // Silence favicon 404
 app.get('/favicon.ico', (req, res) => res.status(204).end());
 
-// Static assets (CSS, client JS, images)
-app.use(express.static(path.join(process.cwd(), 'public')));
+const isProd = process.env.NODE_ENV === 'production';
+
+// Static assets (CSS, client JS, images) with safe browser caching in production
+app.use(express.static(path.join(process.cwd(), 'public'), {
+  maxAge: isProd ? '1h' : 0,
+  setHeaders: (res, filePath) => {
+    if (isProd && filePath.includes(`${path.sep}assets${path.sep}`)) {
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+    }
+  },
+}));
 
 // View engine setup
 app.use(expressLayouts);
@@ -42,7 +51,6 @@ app.set('views', path.join(__dirname, '../views'));
 app.set('layout', 'layouts/base');
 
 // 1. Session middleware MUST run before ANY routes are mounted
-const isProd = process.env.NODE_ENV === 'production';
 
 let sessionSecret = process.env.SESSION_SECRET;
 if (!sessionSecret || sessionSecret.length < 16) {
@@ -59,7 +67,7 @@ app.use(
     secret: sessionSecret,
     resave: false,
     saveUninitialized: false,
-    store: new PrismaSessionStore(prisma, {
+    store: new ResilientPrismaSessionStore(prisma, {
       checkPeriod: 2 * 60 * 1000, // Prunes expired sessions every 2 minutes
       dbRecordIdIsSessionId: true,
       dbRecordIdFunction: undefined,

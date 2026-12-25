@@ -183,9 +183,8 @@ function initAccordions() {
     });
 }
 
-// Initialize on DOM load
+// Initialize on DOM load (header auth state is SSR-rendered; only re-sync on bfcache restore)
 document.addEventListener('DOMContentLoaded', () => {
-    checkAuthStatus();
     initAccordions();
 
     // Smooth-scroll into target if arriving from another page with a hash (e.g. /#about)

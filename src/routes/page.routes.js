@@ -1,6 +1,6 @@
 import { Router } from 'express';
-import bcrypt from 'bcryptjs';
 import prisma from '../lib/prisma.js';
+import { hashPassword, comparePassword } from '../lib/password.js';
 import { requireAuth, redirectIfAuth, ensureAuth } from '../middleware/auth.middleware.js';
 import { verifyMultipartCsrf, createRateLimiter } from '../middleware/security.middleware.js';
 import { uploadAvatar, uploadToCloudinary, extractPublicId, deleteFromCloudinary } from '../lib/cloudinary.js';
@@ -12,6 +12,13 @@ const passwordUpdateLimiter = createRateLimiter({
     max: 10,
     message: 'Too many password update attempts. Please try again later.',
 });
+
+// Prevent browser/shared caches from retaining authenticated HTML pages
+const noCachePrivate = (req, res, next) => {
+    res.set('Cache-Control', 'private, no-store');
+    res.set('Pragma', 'no-cache');
+    next();
+};
 
 // Ensure session (including req.flash) is persisted before redirecting
 const redirectWithFlash = (req, res, url = '/profile') => {
@@ -126,7 +133,7 @@ router.get('/buy-now', (req, res) => {
 });
 
 // Authenticated User Profile (GET)
-router.get('/profile', requireAuth, async (req, res) => {
+router.get('/profile', requireAuth, noCachePrivate, async (req, res) => {
     try {
         const userId = req.session.userId || req.session.user?.id;
 
@@ -303,13 +310,13 @@ router.post('/profile/update-password', requireAuth, passwordUpdateLimiter, asyn
             if (typeof currentPassword !== 'string' || !currentPassword) {
                 return fail(400, 'Current password is required.');
             }
-            const match = await bcrypt.compare(currentPassword, user.password);
+            const match = await comparePassword(currentPassword, user.password);
             if (!match) {
                 return fail(400, 'Current password is incorrect.');
             }
         }
 
-        const hashedPassword = await bcrypt.hash(newPassword, 12);
+        const hashedPassword = await hashPassword(newPassword, 12);
         await prisma.user.update({
             where: { id: userId },
             data: { password: hashedPassword }
@@ -331,7 +338,7 @@ router.post('/profile/update-password', requireAuth, passwordUpdateLimiter, asyn
     }
 });
 
-router.get('/cart', ensureAuth, (req, res) => {
+router.get('/cart', ensureAuth, noCachePrivate, (req, res) => {
     res.render('pages/cart', {
         title: 'Procurement Cart - ROINAX Global',
         user: req.session.user,

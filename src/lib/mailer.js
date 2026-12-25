@@ -1,8 +1,8 @@
 import 'dotenv/config';
-import { google } from 'googleapis';
+import { OAuth2Client } from 'google-auth-library';
 
-// Gmail OAuth2 Configuration
-const oAuth2Client = new google.auth.OAuth2(
+// Lightweight Gmail REST client using google-auth-library (saves ~125 MB RSS vs importing all of googleapis)
+const oAuth2Client = new OAuth2Client(
   process.env.GMAIL_CLIENT_ID,
   process.env.GMAIL_CLIENT_SECRET,
   'https://developers.google.com/oauthplayground'
@@ -12,11 +12,7 @@ oAuth2Client.setCredentials({
   refresh_token: process.env.GMAIL_REFRESH_TOKEN,
 });
 
-// Gmail API Client
-const gmail = google.gmail({
-  version: 'v1',
-  auth: oAuth2Client,
-});
+const GMAIL_SEND_ENDPOINT = 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send';
 
 // Validate Gmail configuration
 const validateGmailConfig = () => {
@@ -93,7 +89,7 @@ const createRawEmail = ({ to, from, replyTo, subject, html }) => {
     .replace(/=+$/, '');
 };
 
-// Send email using Gmail REST API
+// Send email using Gmail REST API over HTTPS
 export const sendMail = async ({ to, subject, html, replyTo }) => {
   validateGmailConfig();
 
@@ -105,12 +101,30 @@ export const sendMail = async ({ to, subject, html, replyTo }) => {
     html,
   });
 
-  const response = await gmail.users.messages.send({
-    userId: 'me',
-    requestBody: { raw },
+  const tokenResp = await oAuth2Client.getAccessToken();
+  const accessToken = typeof tokenResp === 'string' ? tokenResp : tokenResp?.token;
+  if (!accessToken) {
+    throw new Error('Unable to acquire Gmail API access token.');
+  }
+
+  const response = await fetch(GMAIL_SEND_ENDPOINT, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ raw }),
+    signal: AbortSignal.timeout(15000),
   });
 
-  return response.data;
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const err = new Error(data?.error?.message || `Gmail API error (${response.status})`);
+    err.response = { status: response.status, data };
+    throw err;
+  }
+
+  return data;
 };
 
 // Send OTP email
