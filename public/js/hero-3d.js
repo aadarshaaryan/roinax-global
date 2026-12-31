@@ -445,10 +445,10 @@ export function mountHero3D(stageEl) {
 
     // Responsive framing keeps text legibility clear on left and balances mobile centering
     const layoutState = {
-        baseX: 1.85,
-        baseY: 0.2,
+        baseX: 2.65,
+        baseY: 0.22,
         baseScale: 1.0,
-        baseCamZ: 7.2,
+        baseCamZ: 7.1,
     };
 
     const handleResize = () => {
@@ -459,18 +459,23 @@ export function mountHero3D(stageEl) {
         renderer.setSize(width, height, false);
 
         camera.aspect = width / height;
-        if (width >= 980) {
-            layoutState.baseX = 2.05;
+        if (width >= 1200) {
+            layoutState.baseX = 2.75;
             layoutState.baseY = 0.22;
             layoutState.baseScale = 1.02;
             layoutState.baseCamZ = 7.1;
+        } else if (width >= 980) {
+            layoutState.baseX = 2.4;
+            layoutState.baseY = 0.22;
+            layoutState.baseScale = 0.96;
+            layoutState.baseCamZ = 7.15;
         } else if (width >= 768) {
-            layoutState.baseX = 1.45;
+            layoutState.baseX = 1.75;
             layoutState.baseY = 0.24;
             layoutState.baseScale = 0.88;
             layoutState.baseCamZ = 7.3;
         } else {
-            layoutState.baseX = 0.22;
+            layoutState.baseX = 0.28;
             layoutState.baseY = 0.28;
             layoutState.baseScale = 0.72;
             layoutState.baseCamZ = 7.6;
