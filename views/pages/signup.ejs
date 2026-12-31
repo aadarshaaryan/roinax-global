@@ -144,6 +144,55 @@
             errorBanner.style.display = 'none';
         }
 
+        async function postOtpJson(url, payload, defaultFailureMsg) {
+            const controller = typeof AbortController === 'function' ? new AbortController() : null;
+            const timeoutId = controller ? setTimeout(() => controller.abort(), 25000) : null;
+            let res;
+
+            try {
+                res = await fetch(url, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                    },
+                    body: JSON.stringify(payload),
+                    ...(controller ? { signal: controller.signal } : {}),
+                });
+            } catch (err) {
+                if (timeoutId) clearTimeout(timeoutId);
+                if (err && err.name === 'AbortError') {
+                    return { ok: false, message: 'Request timed out while waiting for server response. Please try again.' };
+                }
+                return { ok: false, message: 'Unable to reach the server. Please check your connection or server status and try again.' };
+            }
+
+            if (timeoutId) clearTimeout(timeoutId);
+
+            const rawText = await res.text().catch(() => '');
+            let data = null;
+            if (rawText) {
+                try {
+                    data = JSON.parse(rawText);
+                } catch {
+                    data = null;
+                }
+            }
+
+            if (res.ok && data && data.success) {
+                return { ok: true, data };
+            }
+
+            if (data && typeof data.message === 'string' && data.message.trim()) {
+                return { ok: false, message: data.message };
+            }
+
+            return {
+                ok: false,
+                message: `${defaultFailureMsg} (HTTP ${res.status || 'error'}). Please refresh and try again.`,
+            };
+        }
+
         // Handle Step 1
         detailsForm.addEventListener('submit', async (e) => {
             e.preventDefault();
@@ -158,6 +207,11 @@
                 return;
             }
 
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+                showError('Please enter a valid email address.');
+                return;
+            }
+
             if (password.length < 6) {
                 showError('Password must be at least 6 characters.');
                 return;
@@ -169,23 +223,15 @@
             btnSendOtp.innerHTML = '<span>Sending Code...</span> <i class="fa-solid fa-spinner fa-spin"></i>';
 
             try {
-                const res = await fetch('/api/auth/send-signup-otp', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ email: signupData.email })
-                });
-                const data = await res.json();
-
-                if (res.ok && data.success) {
+                const result = await postOtpJson('/api/auth/send-signup-otp', { email: signupData.email }, 'Failed to send OTP');
+                if (result.ok) {
                     document.getElementById('displayTargetEmail').textContent = signupData.email;
                     detailsForm.style.display = 'none';
                     otpForm.style.display = 'block';
                     document.getElementById('otpCode').focus();
                 } else {
-                    showError(data.message || 'Failed to send OTP.');
+                    showError(result.message);
                 }
-            } catch (err) {
-                showError('Network error requesting OTP.');
             } finally {
                 btnSendOtp.disabled = false;
                 btnSendOtp.innerHTML = '<span>Create Account</span> <i class="fa-solid fa-arrow-right"></i>';
@@ -207,25 +253,18 @@
             btnVerify.innerHTML = '<span>Verifying...</span> <i class="fa-solid fa-spinner fa-spin"></i>';
 
             try {
-                const res = await fetch('/api/auth/verify-signup-otp', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        name: signupData.fullName,
-                        email: signupData.email,
-                        password: signupData.password,
-                        otp
-                    })
-                });
-                const data = await res.json();
+                const result = await postOtpJson('/api/auth/verify-signup-otp', {
+                    name: signupData.fullName,
+                    email: signupData.email,
+                    password: signupData.password,
+                    otp
+                }, 'Verification failed');
 
-                if (res.ok && data.success) {
-                    window.location.href = data.redirectUrl || '/';
+                if (result.ok) {
+                    window.location.href = result.data.redirectUrl || '/';
                 } else {
-                    showError(data.message || 'Invalid or expired OTP.');
+                    showError(result.message);
                 }
-            } catch (err) {
-                showError('Verification error.');
             } finally {
                 btnVerify.disabled = false;
                 btnVerify.innerHTML = '<span>Verify & Finish</span> <i class="fa-solid fa-check"></i>';

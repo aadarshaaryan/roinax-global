@@ -38,7 +38,7 @@
             <div class="form-group">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
                     <label for="loginPassword" style="margin-bottom: 0;">Password</label>
-                    <a href="/forgot-password" class="auth-link" style="font-size: 0.78rem;">Forgot password?</a>
+                    <a href="#forgot-password" id="forgotPasswordLink" class="auth-link" style="font-size: 0.78rem;">Forgot password?</a>
                 </div>
                 <div class="input-wrap" style="position: relative;">
                     <i class="fa-solid fa-lock input-icon"
@@ -170,7 +170,7 @@
 
         // 3. Forgot Password Modal
         const forgotModal = document.getElementById('forgotModal');
-        const forgotLink = document.querySelector('a[href="/forgot-password"]');
+        const forgotLink = document.getElementById('forgotPasswordLink');
         const forgotStep1 = document.getElementById('forgotStep1');
         const forgotStep2 = document.getElementById('forgotStep2');
         const forgotEmailInput = document.getElementById('forgotEmail');
@@ -204,6 +204,52 @@
             });
         }
 
+        async function postAuthModalJson(url, payload, defaultFailureMsg) {
+            const controller = typeof AbortController === 'function' ? new AbortController() : null;
+            const timeoutId = controller ? setTimeout(() => controller.abort(), 25000) : null;
+            let res;
+
+            try {
+                res = await fetch(url, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                    },
+                    body: JSON.stringify(payload),
+                    ...(controller ? { signal: controller.signal } : {}),
+                });
+            } catch (err) {
+                if (timeoutId) clearTimeout(timeoutId);
+                if (err && err.name === 'AbortError') {
+                    return { ok: false, message: 'Request timed out. Please try again.' };
+                }
+                return { ok: false, message: 'Unable to reach the server. Please check your connection and try again.' };
+            }
+
+            if (timeoutId) clearTimeout(timeoutId);
+
+            const rawText = await res.text().catch(() => '');
+            let data = null;
+            if (rawText) {
+                try {
+                    data = JSON.parse(rawText);
+                } catch {
+                    data = null;
+                }
+            }
+
+            if (res.ok && data && data.success) {
+                return { ok: true, data };
+            }
+
+            if (data && typeof data.message === 'string' && data.message.trim()) {
+                return { ok: false, message: data.message };
+            }
+
+            return { ok: false, message: `${defaultFailureMsg} (HTTP ${res.status || 'error'}).` };
+        }
+
         const btnSendForgotOtp = document.getElementById('btnSendForgotOtp');
         if (btnSendForgotOtp) {
             btnSendForgotOtp.addEventListener('click', async () => {
@@ -214,21 +260,14 @@
                 btnSendForgotOtp.innerHTML = '<span>Sending Code...</span> <i class="fa-solid fa-spinner fa-spin"></i>';
 
                 try {
-                    const res = await fetch('/api/auth/forgot-password-otp', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ email: targetResetEmail })
-                    });
-                    const data = await res.json();
-                    if (res.ok && data.success) {
+                    const result = await postAuthModalJson('/api/auth/forgot-password-otp', { email: targetResetEmail }, 'Failed to dispatch code');
+                    if (result.ok) {
                         if (forgotStep1) forgotStep1.style.display = 'none';
                         if (forgotStep2) forgotStep2.style.display = 'block';
                         if (resetOtpInput) resetOtpInput.focus();
                     } else {
-                        alert(data.message || 'Failed to dispatch code.');
+                        alert(result.message);
                     }
-                } catch (err) {
-                    alert('Server connection error. Please try again.');
                 } finally {
                     btnSendForgotOtp.disabled = false;
                     btnSendForgotOtp.textContent = 'Send Reset Code';
@@ -250,21 +289,14 @@
                 btnConfirmReset.innerHTML = '<span>Updating Password...</span> <i class="fa-solid fa-spinner fa-spin"></i>';
 
                 try {
-                    const res = await fetch('/api/auth/reset-password', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ email: targetResetEmail, otp, newPassword })
-                    });
-                    const data = await res.json();
-                    if (res.ok && data.success) {
+                    const result = await postAuthModalJson('/api/auth/reset-password', { email: targetResetEmail, otp, newPassword }, 'Reset failed');
+                    if (result.ok) {
                         alert('Password reset successful. You can now login.');
                         if (forgotModal) forgotModal.style.display = 'none';
                         resetForgotModalState();
                     } else {
-                        alert(data.message || 'Reset failed.');
+                        alert(result.message);
                     }
-                } catch (err) {
-                    alert('Server connection error. Please try again.');
                 } finally {
                     btnConfirmReset.disabled = false;
                     btnConfirmReset.textContent = 'Update Password';

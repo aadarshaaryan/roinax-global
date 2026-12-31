@@ -1,0 +1,19 @@
+<div class="hero-video hero-3d-stage" id="hero3dStage" aria-hidden="true">
+    <canvas class="hero-3d-canvas" id="hero3dCanvas"></canvas>
+    <div class="hero-3d-fallback" id="hero3dFallback">
+        <img src="/assets/images/hero-poster.png" alt="" class="hero-3d-fallback-img">
+        <div class="hero-3d-fallback-core">
+            <span class="hero-3d-fallback-ring"></span>
+            <span class="hero-3d-fallback-ring hero-3d-fallback-ring-alt"></span>
+        </div>
+    </div>
+</div>
+<script type="importmap">
+{
+    "imports": {
+        "three": "/vendor/three/build/three.module.js",
+        "three/addons/": "/vendor/three/jsm/"
+    }
+}
+</script>
+<script type="module" src="/js/hero-3d.js"></script>

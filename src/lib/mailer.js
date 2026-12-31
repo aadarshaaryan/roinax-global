@@ -12,7 +12,33 @@ oAuth2Client.setCredentials({
   refresh_token: process.env.GMAIL_REFRESH_TOKEN,
 });
 
+// Bound token refresh wait time so hung upstream connections fail predictably
+if (oAuth2Client.transporter?.defaults) {
+  oAuth2Client.transporter.defaults.timeout = 10000;
+  oAuth2Client.transporter.defaults.retryConfig = { retry: 1 };
+}
+
 const GMAIL_SEND_ENDPOINT = 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send';
+
+// Convert Gaxios/fetch errors into clean errors without exposing OAuth tokens/request config
+const toSafeMailerError = (err, fallbackMessage) => {
+  const safe = new Error(err?.response?.data?.error_description || err?.response?.data?.error?.message || err?.message || fallbackMessage);
+  if (err?.code) safe.code = err.code;
+  if (err?.name) safe.name = err.name;
+  if (err?.response?.status || err?.status) {
+    safe.status = err?.response?.status || err?.status;
+  }
+  if (err?.response?.data && typeof err.response.data === 'object') {
+    safe.response = {
+      status: safe.status,
+      data: {
+        error: err.response.data.error,
+        error_description: err.response.data.error_description,
+      },
+    };
+  }
+  return safe;
+};
 
 // Validate Gmail configuration
 const validateGmailConfig = () => {
@@ -101,25 +127,37 @@ export const sendMail = async ({ to, subject, html, replyTo }) => {
     html,
   });
 
-  const tokenResp = await oAuth2Client.getAccessToken();
-  const accessToken = typeof tokenResp === 'string' ? tokenResp : tokenResp?.token;
+  let accessToken;
+  try {
+    const tokenResp = await oAuth2Client.getAccessToken();
+    accessToken = typeof tokenResp === 'string' ? tokenResp : tokenResp?.token;
+  } catch (err) {
+    throw toSafeMailerError(err, 'Failed to authenticate Gmail API access token.');
+  }
+
   if (!accessToken) {
     throw new Error('Unable to acquire Gmail API access token.');
   }
 
-  const response = await fetch(GMAIL_SEND_ENDPOINT, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ raw }),
-    signal: AbortSignal.timeout(15000),
-  });
+  let response;
+  try {
+    response = await fetch(GMAIL_SEND_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ raw }),
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch (err) {
+    throw toSafeMailerError(err, 'Gmail API network request failed.');
+  }
 
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     const err = new Error(data?.error?.message || `Gmail API error (${response.status})`);
+    err.status = response.status;
     err.response = { status: response.status, data };
     throw err;
   }

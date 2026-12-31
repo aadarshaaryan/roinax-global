@@ -1,14 +1,13 @@
-import dotenv from 'dotenv';
+import 'dotenv/config';
 import app from './src/app.js';
-import { connectDB, prisma } from './src/config/database.js';
-
-dotenv.config();
+import prisma from './src/lib/prisma.js';
 
 const PORT = process.env.PORT || 3000;
 
 const server = app.listen(PORT, async () => {
   try {
-    await connectDB();
+    await prisma.$connect();
+    console.log('[ROINAX] Prisma connected to PostgreSQL');
     console.log(`[ROINAX] Server live on http://localhost:${PORT}`);
   } catch (err) {
     console.error('[ROINAX] Database connection error:', err.message);

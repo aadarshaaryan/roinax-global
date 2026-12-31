@@ -44,6 +44,14 @@ app.use(express.static(path.join(process.cwd(), 'public'), {
   },
 }));
 
+// Serve strictly browser-side Three.js build & addons from local npm package
+app.use('/vendor/three/build', express.static(path.join(process.cwd(), 'node_modules/three/build'), {
+  maxAge: isProd ? '1d' : 0,
+}));
+app.use('/vendor/three/jsm', express.static(path.join(process.cwd(), 'node_modules/three/examples/jsm'), {
+  maxAge: isProd ? '1d' : 0,
+}));
+
 // View engine setup
 app.use(expressLayouts);
 app.set('view engine', 'ejs');
@@ -119,11 +127,19 @@ app.use('/api/cart', cartRoutes);
 app.use('/api/contact', contactRoutes);
 app.use('/', pageRoutes); // Handles all page views including /profile and forms
 
+const wantsJsonResponse = (req) =>
+  Boolean(
+    req.xhr ||
+    req.path?.startsWith('/api/') ||
+    req.originalUrl?.startsWith('/api/') ||
+    req.headers.accept?.includes('application/json')
+  );
+
 // 404 Catch-All Handler
 app.use((req, res) => {
   res.status(404);
 
-  if (req.xhr || req.headers.accept?.includes('application/json')) {
+  if (wantsJsonResponse(req)) {
     return res.json({
       success: false,
       message: 'Resource not found or endpoint does not exist.',
@@ -139,13 +155,18 @@ app.use((req, res) => {
 
 // Final 500 Error Handler
 app.use((err, req, res, next) => {
-  console.error('[SERVER_ERROR]:', err);
+  console.error('[SERVER_ERROR]:', err?.code || err?.type || err?.name || 'Error', err?.message || '');
   const status = err.status || 500;
 
-  if (req.xhr || req.headers.accept?.includes('application/json')) {
+  if (wantsJsonResponse(req)) {
+    const clientMessage =
+      err?.type === 'entity.parse.failed'
+        ? 'Invalid JSON request payload.'
+        : (status >= 500 ? 'Internal server error.' : (err.message || 'Request failed.'));
+
     return res.status(status).json({
       success: false,
-      message: status >= 500 ? 'Internal server error.' : (err.message || 'Request failed.'),
+      message: clientMessage,
     });
   }
 

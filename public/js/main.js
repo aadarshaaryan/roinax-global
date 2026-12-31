@@ -94,25 +94,6 @@ const revealObserver = new IntersectionObserver(
 );
 revealElements.forEach((el) => revealObserver.observe(el));
 
-// --- Hero Video Auto-Play Resilience ---
-const heroVideo = document.getElementById('heroVideo');
-if (heroVideo) {
-    const keepPlaying = () => {
-        if (heroVideo.paused) {
-            heroVideo.play().catch(() => { });
-        }
-    };
-
-    heroVideo.addEventListener('canplay', keepPlaying);
-    heroVideo.addEventListener('stalled', keepPlaying);
-    heroVideo.addEventListener('suspend', keepPlaying);
-    heroVideo.addEventListener('pause', keepPlaying);
-
-    document.addEventListener('visibilitychange', () => {
-        if (!document.hidden) keepPlaying();
-    });
-}
-
 // --- Express Auth Session Check (Dynamic Header State) ---
 async function checkAuthStatus() {
     const desktopGuest = document.getElementById('desktop-guest-actions');

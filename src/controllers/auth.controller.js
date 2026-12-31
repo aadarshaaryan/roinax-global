@@ -280,15 +280,26 @@ export const sendSignupOtp = async (req, res) => {
 
     clearOtpAttempts(normalizedEmail, 'SIGNUP');
     await prisma.otp.deleteMany({ where: { email: normalizedEmail, type: 'SIGNUP' } });
-    await prisma.otp.create({
+    const otpRecord = await prisma.otp.create({
       data: { email: normalizedEmail, code: hashedCode, type: 'SIGNUP', expiresAt },
     });
 
-    await sendOtpEmail(normalizedEmail, code, 'Account Registration');
+    try {
+      await sendOtpEmail(normalizedEmail, code, 'Account Registration');
+    } catch (mailError) {
+      await prisma.otp.deleteMany({ where: { id: otpRecord.id } }).catch(() => {});
+      throw mailError;
+    }
     return res.status(200).json({ success: true, message: 'Verification OTP sent to your email.' });
   } catch (error) {
-    console.error('Send Signup OTP Error:', error);
-    return res.status(500).json({ success: false, message: 'Failed to dispatch verification code.' });
+    console.error('Send Signup OTP Error:', error?.code || error?.name || 'Error', error?.message || '');
+    const isTransient = error?.name === 'TimeoutError' || error?.code === 'P1001' || error?.code === 'ENOTFOUND' || error?.code === 'ETIMEDOUT';
+    return res.status(isTransient ? 503 : 500).json({
+      success: false,
+      message: isTransient
+        ? 'Verification service is temporarily unavailable. Please try again shortly.'
+        : 'Failed to dispatch verification code.',
+    });
   }
 };
 
@@ -417,15 +428,26 @@ export const sendForgotOtp = async (req, res) => {
 
     clearOtpAttempts(normalizedEmail, 'FORGOT_PASSWORD');
     await prisma.otp.deleteMany({ where: { email: normalizedEmail, type: 'FORGOT_PASSWORD' } });
-    await prisma.otp.create({
+    const otpRecord = await prisma.otp.create({
       data: { email: normalizedEmail, code: hashedCode, type: 'FORGOT_PASSWORD', expiresAt },
     });
 
-    await sendOtpEmail(normalizedEmail, code, 'Password Reset');
+    try {
+      await sendOtpEmail(normalizedEmail, code, 'Password Reset');
+    } catch (mailError) {
+      await prisma.otp.deleteMany({ where: { id: otpRecord.id } }).catch(() => {});
+      throw mailError;
+    }
     return res.status(200).json({ success: true, message: 'Password reset code dispatched to email.' });
   } catch (error) {
-    console.error('Send Forgot OTP Error:', error);
-    return res.status(500).json({ success: false, message: 'Failed to dispatch reset code.' });
+    console.error('Send Forgot OTP Error:', error?.code || error?.name || 'Error', error?.message || '');
+    const isTransient = error?.name === 'TimeoutError' || error?.code === 'P1001' || error?.code === 'ENOTFOUND' || error?.code === 'ETIMEDOUT';
+    return res.status(isTransient ? 503 : 500).json({
+      success: false,
+      message: isTransient
+        ? 'Password reset service is temporarily unavailable. Please try again shortly.'
+        : 'Failed to dispatch reset code.',
+    });
   }
 };
 

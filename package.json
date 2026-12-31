@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "build": "prisma generate"
+    "build": "prisma generate",
+    "postinstall": "prisma generate"
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",
@@ -23,7 +24,8 @@
     "helmet": "^8.0.0",
     "multer": "^2.5.0",
     "nodemailer": "^10.6.1",
-    "razorpay": "^2.9.8"
+    "razorpay": "^2.9.8",
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "prisma": "^5.22.0"
