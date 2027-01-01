@@ -1,0 +1,873 @@
+/* ==========================================================================
+   ROINAX GLOBAL — Unified 3D Background Canvas, Selection & Responsive Layer
+   --------------------------------------------------------------------------
+   - Provides seamless obsidian/navy 3D spatial particle background (#rnxPageBg3d)
+     across EVERY page without black hero overlays, wave SVGs, or earth slabs.
+   - Preserves Three.js Hero Energy Core blending seamlessly over the same bg.
+   - Defines ROINAX brand text selection colors and cross-device responsiveness.
+   ========================================================================== */
+
+:root {
+    --rnx-obsidian: #040814;
+    --rnx-obsidian-mid: #081126;
+    --rnx-panel-dark: rgba(9, 15, 30, 0.82);
+    --rnx-text-bright: #f8fafc;
+    --rnx-text-soft: #b6c4da;
+    --rnx-ease-3d: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* --------------------------------------------------------------------------
+   1. Custom Brand Selection Color (Dark & Light Surfaces)
+   -------------------------------------------------------------------------- */
+::selection {
+    background: rgba(130, 209, 43, 0.34);
+    color: #ffffff;
+}
+
+::-moz-selection {
+    background: rgba(130, 209, 43, 0.34);
+    color: #ffffff;
+}
+
+.site-header ::selection,
+.sample-canvas ::selection {
+    background: rgba(83, 169, 34, 0.28);
+    color: #07120c;
+}
+
+.site-header ::-moz-selection,
+.sample-canvas ::-moz-selection {
+    background: rgba(83, 169, 34, 0.28);
+    color: #07120c;
+}
+
+/* --------------------------------------------------------------------------
+   2. Root Overflow Containment & Unified 3D Obsidian Backdrop
+   -------------------------------------------------------------------------- */
+html,
+body {
+    max-width: 100%;
+    overflow-x: clip;
+}
+
+main,
+section {
+    max-width: 100%;
+    overflow-x: clip;
+}
+
+html.rnx-dark-canvas {
+    background-color: var(--rnx-obsidian);
+}
+
+body.rnx-dark-canvas {
+    background: transparent;
+    background-image: none;
+    color: var(--rnx-text-bright);
+}
+
+/* Remove auth.css green radial overlay that covered #rnxPageBg3d on /login and /signup */
+body.rnx-dark-canvas::before {
+    display: none;
+}
+
+/* Preserve header crisp light navbar for dark brand logo; add dimensional edge */
+body.rnx-dark-canvas .site-header {
+    box-shadow: 0 10px 30px rgba(1, 4, 12, 0.34);
+}
+
+/* Remove opaque black hero background/overlay so Three.js Core blends directly over #rnxPageBg3d */
+body.rnx-dark-canvas section.hero,
+body.rnx-dark-canvas .hero-3d-stage,
+body.rnx-dark-canvas .hero-overlay {
+    background: transparent;
+    background-color: transparent;
+    background-image: none;
+}
+
+body.rnx-dark-canvas .hero-3d-canvas {
+    mix-blend-mode: screen;
+}
+
+body.rnx-dark-canvas .hero-content h1,
+body.rnx-dark-canvas .hero-subtitle,
+body.rnx-dark-canvas .hero-desc {
+    text-shadow: 0 2px 18px rgba(4, 8, 20, 0.85);
+}
+
+/* Make all sections across every page transparent over the unified 3D particle canvas */
+body.rnx-dark-canvas .about-section,
+body.rnx-dark-canvas .services-section,
+body.rnx-dark-canvas .why-section,
+body.rnx-dark-canvas .process-section,
+body.rnx-dark-canvas .cta-section,
+body.rnx-dark-canvas main.buy-hardware-page,
+body.rnx-dark-canvas main.cart-page,
+body.rnx-dark-canvas main.contact-page,
+body.rnx-dark-canvas section.policy-page,
+body.rnx-dark-canvas section.profile-section,
+body.rnx-dark-canvas main.service-detail-page .branding-hero,
+body.rnx-dark-canvas main.service-detail-page .web-hero,
+body.rnx-dark-canvas main.service-detail-page .hosting-hero,
+body.rnx-dark-canvas main.service-detail-page .logistics-hero,
+body.rnx-dark-canvas main.service-detail-page .legal-hero,
+body.rnx-dark-canvas main.service-detail-page .banking-hero,
+body.rnx-dark-canvas main.service-detail-page .franchise-hero,
+body.rnx-dark-canvas main.service-detail-page .marketing-hero,
+body.rnx-dark-canvas main.service-detail-page .branding-showcase-section,
+body.rnx-dark-canvas main.service-detail-page .web-showcase-section,
+body.rnx-dark-canvas main.service-detail-page .hosting-showcase-section,
+body.rnx-dark-canvas main.service-detail-page .logistics-showcase-section,
+body.rnx-dark-canvas main.service-detail-page .legal-showcase-section,
+body.rnx-dark-canvas main.service-detail-page .banking-showcase-section,
+body.rnx-dark-canvas main.service-detail-page .franchise-showcase-section,
+body.rnx-dark-canvas main.service-detail-page .marketing-showcase-section,
+body.rnx-dark-canvas main.service-detail-page .deliverables-matrix-section,
+body.rnx-dark-canvas main.service-detail-page .pricing-tiers-section,
+body.rnx-dark-canvas main.service-detail-page .branding-faq-section,
+body.rnx-dark-canvas main.service-detail-page .branding-samples-section {
+    background: transparent;
+    background-image: none;
+}
+
+body.rnx-dark-canvas .why-section .why-glow {
+    opacity: 0.42;
+}
+
+body.rnx-dark-canvas .cta-section {
+    padding-top: 28px;
+}
+
+body.rnx-dark-canvas .site-footer {
+    background: rgba(4, 8, 20, 0.72);
+    border-top-color: rgba(99, 102, 241, 0.22);
+}
+
+/* Fixed viewport 3D particle canvas stage behind ALL page content (z-index: -1, non-blocking) */
+.rnx-page-bg3d {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    overflow: hidden;
+    background-color: var(--rnx-obsidian);
+    background-image:
+        radial-gradient(64% 52% at 15% 12%, rgba(34, 211, 238, 0.1), transparent 62%),
+        radial-gradient(58% 50% at 85% 20%, rgba(59, 130, 246, 0.11), transparent 64%),
+        radial-gradient(54% 48% at 50% 90%, rgba(139, 92, 246, 0.09), transparent 66%),
+        linear-gradient(180deg, #040814 0%, #070e20 55%, #040814 100%);
+}
+
+.rnx-particle-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    pointer-events: none;
+}
+
+/* --------------------------------------------------------------------------
+   3. Section Typography & High-Contrast Surfaces
+   -------------------------------------------------------------------------- */
+body.rnx-dark-canvas .section-head h2,
+body.rnx-dark-canvas .about-content h2,
+body.rnx-dark-canvas .highlight-item h4,
+body.rnx-dark-canvas .service-card h3,
+body.rnx-dark-canvas .process-step h4,
+body.rnx-dark-canvas main.service-detail-page .showcase-content h3,
+body.rnx-dark-canvas main.service-detail-page .web-card-body h3,
+body.rnx-dark-canvas main.service-detail-page .hosting-card-body h3,
+body.rnx-dark-canvas main.service-detail-page .logistics-card-body h3,
+body.rnx-dark-canvas main.service-detail-page .legal-card-body h3,
+body.rnx-dark-canvas main.service-detail-page .banking-card-body h3,
+body.rnx-dark-canvas main.service-detail-page .franchise-card-body h3,
+body.rnx-dark-canvas main.service-detail-page .marketing-card-body h3,
+body.rnx-dark-canvas main.service-detail-page .tier-card h3,
+body.rnx-dark-canvas main.service-detail-page .faq-trigger {
+    color: var(--rnx-text-bright);
+}
+
+body.rnx-dark-canvas .eyebrow {
+    color: #cbd5e1;
+}
+
+body.rnx-dark-canvas .about-content p,
+body.rnx-dark-canvas .service-card p,
+body.rnx-dark-canvas .process-step p,
+body.rnx-dark-canvas main.service-detail-page .showcase-content p,
+body.rnx-dark-canvas main.service-detail-page .web-card-body p,
+body.rnx-dark-canvas main.service-detail-page .hosting-card-body p,
+body.rnx-dark-canvas main.service-detail-page .logistics-card-body p,
+body.rnx-dark-canvas main.service-detail-page .legal-card-body p,
+body.rnx-dark-canvas main.service-detail-page .banking-card-body p,
+body.rnx-dark-canvas main.service-detail-page .franchise-card-body p,
+body.rnx-dark-canvas main.service-detail-page .marketing-card-body p,
+body.rnx-dark-canvas main.service-detail-page .tier-tag,
+body.rnx-dark-canvas main.service-detail-page .tier-blurb,
+body.rnx-dark-canvas main.service-detail-page .tier-checklist li,
+body.rnx-dark-canvas main.service-detail-page .faq-panel p {
+    color: var(--rnx-text-soft);
+}
+
+body.rnx-dark-canvas .about-highlights {
+    border-color: rgba(148, 163, 184, 0.22);
+}
+
+body.rnx-dark-canvas .highlight-icon,
+body.rnx-dark-canvas .service-icon {
+    color: var(--green-lime);
+}
+
+body.rnx-dark-canvas .service-card:hover .service-icon {
+    color: #38bdf8;
+}
+
+body.rnx-dark-canvas .step-icon {
+    color: #e2e8f0;
+}
+
+body.rnx-dark-canvas .process-step:hover .step-icon {
+    color: var(--green-lime);
+}
+
+body.rnx-dark-canvas main.service-detail-page .tech-tags span,
+body.rnx-dark-canvas main.service-detail-page .spec-tags span {
+    background: rgba(56, 189, 248, 0.12);
+    color: #7dd3fc;
+    border: 1px solid rgba(56, 189, 248, 0.26);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+body.rnx-dark-canvas main.service-detail-page .btn-outline-dark-sm {
+    color: #e2e8f0;
+    border-color: rgba(148, 163, 184, 0.42);
+    background: rgba(255, 255, 255, 0.04);
+}
+
+body.rnx-dark-canvas main.service-detail-page .btn-outline-dark-sm:hover {
+    color: #ffffff;
+    border-color: rgba(56, 189, 248, 0.65);
+    background: rgba(56, 189, 248, 0.12);
+}
+
+/* --------------------------------------------------------------------------
+   4. Header & Dropdown Polish
+   -------------------------------------------------------------------------- */
+.site-header.scrolled {
+    box-shadow:
+        0 12px 32px rgba(2, 6, 16, 0.34),
+        0 1px 0 rgba(56, 189, 248, 0.14);
+}
+
+.site-header .dropdown-menu {
+    border: 1px solid rgba(99, 102, 241, 0.18);
+    box-shadow:
+        0 20px 44px rgba(5, 10, 20, 0.22),
+        0 0 0 1px rgba(255, 255, 255, 0.06) inset;
+    transform-origin: top center;
+}
+
+/* --------------------------------------------------------------------------
+   5. Unified Obsidian Glass Cards & 3D Scroll Reveal (Matches .is-visible)
+   -------------------------------------------------------------------------- */
+/* Allow every CSS grid child across the entire site to shrink cleanly on narrow viewports */
+.about-grid > *,
+.services-grid > *,
+.why-grid > *,
+.why-pillars > *,
+.contact-grid > *,
+.cart-layout-grid > *,
+.showcase-grid > *,
+.web-grid > *,
+.hosting-grid > *,
+.logistics-grid > *,
+.legal-grid > *,
+.banking-grid > *,
+.franchise-grid > *,
+.marketing-grid > *,
+.tiers-container > *,
+.samples-grid > *,
+.product-grid > *,
+.form-row > *,
+.form-grid-2 > *,
+.billing-form-grid > * {
+    min-width: 0;
+}
+
+.auth-wrapper .auth-card,
+section.profile-section .auth-card,
+main.cart-page .cart-table-card,
+main.cart-page .cart-checkout-card,
+main.contact-page .info-card,
+main.contact-page .form-wrapper,
+section.policy-page .policy-container,
+.error-container,
+body.rnx-dark-canvas main.service-detail-page .matrix-table-wrapper,
+body.rnx-dark-canvas main.service-detail-page .sample-card,
+body.rnx-dark-canvas main.service-detail-page .faq-item {
+    background-color: var(--rnx-panel-dark);
+    background-image: linear-gradient(160deg, rgba(16, 27, 49, 0.84) 0%, rgba(6, 10, 22, 0.92) 100%);
+    border: 1px solid rgba(99, 102, 241, 0.24);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.1),
+        inset 0 0 0 1px rgba(34, 211, 238, 0.07),
+        0 22px 48px rgba(1, 4, 12, 0.62),
+        0 0 32px rgba(59, 130, 246, 0.09);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+}
+
+.services-section .service-card,
+.why-section .pillar-item,
+.process-section .process-step,
+main.buy-hardware-page .product-card,
+main.service-detail-page .showcase-card,
+main.service-detail-page .web-card,
+main.service-detail-page .hosting-card,
+main.service-detail-page .logistics-card,
+main.service-detail-page .legal-card,
+main.service-detail-page .banking-card,
+main.service-detail-page .franchise-card,
+main.service-detail-page .marketing-card,
+main.service-detail-page .tier-card {
+    background-color: rgba(9, 15, 30, 0.8);
+    background-image: linear-gradient(165deg, rgba(17, 28, 52, 0.82) 0%, rgba(6, 10, 22, 0.92) 100%);
+    border: 1px solid rgba(99, 102, 241, 0.24);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.1),
+        0 14px 32px rgba(1, 4, 12, 0.52);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    transition:
+        transform 0.36s var(--rnx-ease-3d),
+        box-shadow 0.36s var(--rnx-ease-3d),
+        border-color 0.28s ease;
+}
+
+.process-section .process-step {
+    border-radius: 16px;
+    padding: 20px 14px;
+}
+
+main.service-detail-page .tier-card.tier-highlight {
+    border: 2px solid var(--green-lime);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.14),
+        0 20px 44px rgba(1, 4, 12, 0.6),
+        0 0 28px rgba(130, 209, 43, 0.18);
+}
+
+.services-section .service-card:hover,
+.why-section .pillar-item:hover,
+.process-section .process-step:hover,
+main.buy-hardware-page .product-card:hover,
+main.service-detail-page .showcase-card:hover,
+main.service-detail-page .web-card:hover,
+main.service-detail-page .hosting-card:hover,
+main.service-detail-page .logistics-card:hover,
+main.service-detail-page .legal-card:hover,
+main.service-detail-page .banking-card:hover,
+main.service-detail-page .franchise-card:hover,
+main.service-detail-page .marketing-card:hover,
+main.service-detail-page .tier-card:hover {
+    border-color: rgba(56, 189, 248, 0.52);
+    transform: perspective(900px) translate3d(0, -7px, 14px) rotateX(1.6deg);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.18),
+        0 24px 48px rgba(1, 4, 12, 0.68),
+        0 0 30px rgba(56, 189, 248, 0.2);
+}
+
+/* 3D Perspective Scroll-Reveal Transitions matching main.js .is-visible */
+.reveal-up {
+    transform: perspective(980px) translate3d(0, 24px, -24px) rotateX(5deg) scale(0.985);
+}
+
+.reveal-left {
+    transform: perspective(980px) translate3d(-18px, 0, -20px) rotateY(4deg);
+}
+
+.reveal-right {
+    transform: perspective(980px) translate3d(18px, 0, -20px) rotateY(-4deg);
+}
+
+.reveal-up.is-visible,
+.reveal-left.is-visible,
+.reveal-right.is-visible,
+.reveal-up.revealed,
+.reveal-left.revealed,
+.reveal-right.revealed {
+    opacity: 1;
+    transform: perspective(980px) translate3d(0, 0, 0) rotateX(0deg) rotateY(0deg) scale(1);
+}
+
+/* --------------------------------------------------------------------------
+   6. Tactile 3D Buttons & Controls
+   -------------------------------------------------------------------------- */
+.btn,
+.btn-green,
+.btn-green-sm,
+.btn-outline-light,
+.btn-outline-dark-sm,
+.btn-white,
+.btn-auth-submit,
+.btn-profile-cart,
+.btn-whatsapp-order,
+main.buy-hardware-page .tab-btn,
+main.buy-hardware-page .floating-cart-pill {
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.26),
+        inset 0 -2px 0 rgba(0, 0, 0, 0.22),
+        0 8px 18px rgba(1, 4, 12, 0.35);
+    transition:
+        transform 0.26s var(--rnx-ease-3d),
+        box-shadow 0.26s var(--rnx-ease-3d),
+        border-color 0.22s ease,
+        background 0.22s ease;
+}
+
+.btn-green:hover:not(:disabled),
+.btn-green-sm:hover,
+.btn-auth-submit:hover:not(:disabled),
+.btn-profile-cart:hover {
+    transform: perspective(600px) translate3d(0, -3px, 6px);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.36),
+        inset 0 -2px 0 rgba(0, 0, 0, 0.22),
+        0 14px 28px rgba(83, 169, 34, 0.4),
+        0 0 22px rgba(34, 211, 238, 0.22);
+}
+
+.btn-outline-light:hover,
+.btn-outline-dark-sm:hover,
+main.buy-hardware-page .tab-btn:hover {
+    transform: perspective(600px) translate3d(0, -2px, 4px);
+    border-color: rgba(56, 189, 248, 0.55);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.25),
+        0 10px 22px rgba(1, 4, 12, 0.4),
+        0 0 18px rgba(56, 189, 248, 0.2);
+}
+
+.btn:active:not(:disabled),
+.btn-green:active:not(:disabled),
+.btn-auth-submit:active:not(:disabled) {
+    transform: translate3d(0, 1px, 0);
+}
+
+main.buy-hardware-page .tab-btn.active {
+    border-color: rgba(56, 189, 248, 0.45);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.28),
+        0 8px 22px rgba(59, 130, 246, 0.28);
+}
+
+/* --------------------------------------------------------------------------
+   7. Vector Icon Silhouette Depth & Showcase Chambers (Zero Rectangular Boxes)
+   -------------------------------------------------------------------------- */
+.highlight-icon,
+.service-icon,
+.pillar-icon,
+.step-icon,
+.cta-plane,
+.step-icon svg,
+.service-icon svg,
+.highlight-icon svg,
+.pillar-icon svg,
+.cta-plane svg {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+
+.highlight-icon,
+.service-icon,
+.pillar-icon,
+.step-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.55));
+    transition:
+        transform 0.36s var(--rnx-ease-3d),
+        filter 0.36s var(--rnx-ease-3d),
+        color 0.28s ease;
+    transform-style: preserve-3d;
+}
+
+.pillar-icon {
+    filter: drop-shadow(0 8px 14px rgba(130, 209, 43, 0.35));
+}
+
+.cta-plane {
+    filter: drop-shadow(0 10px 14px rgba(1, 4, 12, 0.35));
+    transition: transform 0.42s var(--rnx-ease-3d), filter 0.36s ease;
+    transform-style: preserve-3d;
+}
+
+.highlight-item:hover .highlight-icon,
+.service-card:hover .service-icon,
+.pillar-item:hover .pillar-icon,
+.process-step:hover .step-icon {
+    transform: perspective(400px) translate3d(0, -4px, 12px) rotateY(-14deg) scale(1.1);
+    filter: drop-shadow(0 12px 18px rgba(56, 189, 248, 0.32));
+}
+
+.cta-box:hover .cta-plane {
+    transform: perspective(480px) rotate(-6deg) rotateY(16deg) rotateX(8deg) translate3d(6px, -4px, 14px);
+    filter: drop-shadow(0 14px 20px rgba(34, 211, 238, 0.32));
+}
+
+.contact-page .info-icon,
+.process-step .step-num {
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.35),
+        inset 0 -2px 0 rgba(0, 0, 0, 0.22),
+        0 8px 16px rgba(1, 4, 12, 0.42);
+    transition: transform 0.32s var(--rnx-ease-3d), box-shadow 0.32s var(--rnx-ease-3d);
+}
+
+.contact-page .info-item:hover .info-icon,
+.process-step:hover .step-num {
+    transform: translate3d(0, -3px, 0) scale(1.08);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.42),
+        0 12px 22px rgba(56, 189, 248, 0.26);
+}
+
+main.buy-hardware-page .product-img-box,
+.branding-showcase-section .showcase-preview-box,
+.web-showcase-section .web-preview-box,
+.hosting-showcase-section .hosting-preview-box,
+.logistics-showcase-section .logistics-preview-box,
+.legal-showcase-section .legal-preview-box,
+.banking-showcase-section .banking-preview-box,
+.franchise-showcase-section .franchise-preview-box,
+.marketing-showcase-section .marketing-preview-box {
+    border-bottom: 1px solid rgba(56, 189, 248, 0.2);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.08),
+        inset 0 -14px 24px rgba(1, 4, 12, 0.45);
+    perspective: 720px;
+}
+
+main.service-detail-page svg[class*="blueprint-svg"] {
+    transition: transform 0.5s var(--rnx-ease-3d), filter 0.4s ease;
+    transform-style: preserve-3d;
+    animation: rnxBlueprintFloat 7s ease-in-out infinite;
+}
+
+main.service-detail-page article:hover svg[class*="blueprint-svg"] {
+    transform: perspective(600px) rotateX(6deg) rotateY(-8deg) scale(1.06);
+    filter: drop-shadow(0 12px 18px rgba(56, 189, 248, 0.24));
+}
+
+main.buy-hardware-page .product-img-box img {
+    transition: transform 0.45s var(--rnx-ease-3d), filter 0.35s ease;
+}
+
+main.buy-hardware-page .product-card:hover .product-img-box img {
+    transform: perspective(700px) rotateY(-4deg) rotateX(2deg) scale(1.05);
+}
+
+@keyframes rnxBlueprintFloat {
+    0%, 100% { transform: perspective(600px) translate3d(0, 0, 0) rotateX(1deg); }
+    50%      { transform: perspective(600px) translate3d(0, -5px, 10px) rotateX(-2deg); }
+}
+
+.about-img-wrap {
+    border: 1px solid rgba(99, 102, 241, 0.26);
+    box-shadow:
+        0 24px 54px rgba(1, 4, 12, 0.52),
+        0 0 34px rgba(56, 189, 248, 0.14);
+    transition: transform 0.48s var(--rnx-ease-3d), box-shadow 0.48s var(--rnx-ease-3d);
+}
+
+.about-img-wrap:hover {
+    transform: perspective(900px) rotateY(-3deg) rotateX(2deg) translate3d(0, -4px, 0);
+    box-shadow:
+        0 30px 64px rgba(1, 4, 12, 0.58),
+        0 0 42px rgba(56, 189, 248, 0.22);
+}
+
+.cta-section .cta-box {
+    border: 1px solid rgba(56, 189, 248, 0.32);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.22),
+        0 24px 52px rgba(1, 4, 12, 0.56),
+        0 0 38px rgba(99, 102, 241, 0.2);
+}
+
+.product-badge,
+.hosting-badge,
+.web-badge,
+.policy-badge,
+.auth-tag,
+.hero-tag,
+.error-badge {
+    border: 1px solid rgba(56, 189, 248, 0.26);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+/* Fluid product grid override wins over body-linked buy-now.css */
+main.buy-hardware-page .product-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+}
+
+main.service-detail-page .hero-glow-orb {
+    max-width: 100vw;
+}
+
+/* --------------------------------------------------------------------------
+   8. Comprehensive Responsive Breakpoints Across All Pages
+   -------------------------------------------------------------------------- */
+@media (max-width: 1080px) {
+    .about-highlights {
+        flex-wrap: wrap;
+        gap: 16px 24px;
+    }
+}
+
+@media (max-width: 1024px) {
+    main.service-detail-page .showcase-grid,
+    main.service-detail-page .web-grid,
+    main.service-detail-page .hosting-grid,
+    main.service-detail-page .logistics-grid,
+    main.service-detail-page .legal-grid,
+    main.service-detail-page .banking-grid,
+    main.service-detail-page .franchise-grid,
+    main.service-detail-page .marketing-grid,
+    main.service-detail-page .tiers-container,
+    main.service-detail-page .samples-grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 20px;
+    }
+
+    main.contact-page .contact-grid {
+        gap: 24px;
+    }
+}
+
+@media (max-width: 960px) {
+    .why-section .why-pillars {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 16px;
+    }
+
+    .about-section .about-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 860px) {
+    .site-header .dropdown-menu {
+        min-width: 0;
+        width: 100%;
+    }
+
+    .process-section .process-step {
+        width: 100%;
+    }
+
+    body.rnx-dark-canvas .about-highlights {
+        border-left: none;
+        border-top: 1px solid rgba(148, 163, 184, 0.22);
+    }
+}
+
+@media (max-width: 768px), (hover: none), (pointer: coarse) {
+    .auth-wrapper .auth-card,
+    section.profile-section .auth-card,
+    main.cart-page .cart-table-card,
+    main.cart-page .cart-checkout-card,
+    main.contact-page .info-card,
+    main.contact-page .form-wrapper,
+    section.policy-page .policy-container,
+    .services-section .service-card,
+    .why-section .pillar-item,
+    .process-section .process-step,
+    main.buy-hardware-page .product-card,
+    main.buy-hardware-page .floating-cart-pill,
+    main.service-detail-page .showcase-card,
+    main.service-detail-page .web-card,
+    main.service-detail-page .hosting-card,
+    main.service-detail-page .logistics-card,
+    main.service-detail-page .legal-card,
+    main.service-detail-page .banking-card,
+    main.service-detail-page .franchise-card,
+    main.service-detail-page .marketing-card,
+    main.service-detail-page .tier-card,
+    main.service-detail-page .matrix-table-wrapper,
+    main.service-detail-page .sample-card,
+    main.service-detail-page .faq-item,
+    .error-container {
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+    }
+}
+
+@media (max-width: 768px) {
+    section.hero {
+        min-height: 440px;
+        padding: 64px 0 56px;
+    }
+
+    .hero-content h1,
+    main.service-detail-page h1,
+    main.contact-page .contact-hero h1,
+    main.buy-hardware-page .hardware-hero h1 {
+        font-size: clamp(1.72rem, 6.4vw, 2.5rem);
+        line-height: 1.18;
+    }
+
+    .section-head h2,
+    .about-content h2,
+    .why-intro h2 {
+        font-size: clamp(1.48rem, 5.4vw, 1.95rem);
+    }
+
+    main.service-detail-page .showcase-grid,
+    main.service-detail-page .web-grid,
+    main.service-detail-page .hosting-grid,
+    main.service-detail-page .logistics-grid,
+    main.service-detail-page .legal-grid,
+    main.service-detail-page .banking-grid,
+    main.service-detail-page .franchise-grid,
+    main.service-detail-page .marketing-grid,
+    main.service-detail-page .tiers-container,
+    main.service-detail-page .samples-grid {
+        grid-template-columns: 1fr;
+    }
+
+    main.service-detail-page .matrix-table-wrapper {
+        -webkit-overflow-scrolling: touch;
+    }
+
+    main.service-detail-page .matrix-table {
+        min-width: 560px;
+    }
+
+    main.buy-hardware-page .product-grid {
+        grid-template-columns: 1fr;
+    }
+
+    main.buy-hardware-page .catalog-tabs {
+        flex-wrap: wrap;
+        gap: 8px;
+        justify-content: flex-start;
+    }
+
+    main.buy-hardware-page .floating-cart-pill {
+        left: 16px;
+        right: auto;
+        bottom: 20px;
+        padding: 10px 14px;
+        font-size: 0.82rem;
+    }
+
+    main.contact-page .social-links-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    }
+
+    main.contact-page .info-item {
+        word-break: break-word;
+        overflow-wrap: anywhere;
+    }
+}
+
+@media (max-width: 540px) {
+    .services-section .services-grid,
+    .why-section .why-pillars {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 480px) {
+    .container {
+        padding-left: 16px;
+        padding-right: 16px;
+    }
+
+    .site-header .header-inner {
+        height: 62px;
+        gap: 10px;
+    }
+
+    .site-header .brand-img {
+        height: 32px;
+        max-width: 165px;
+    }
+
+    .hero-buttons .btn,
+    main.service-detail-page .btn-lg {
+        width: 100%;
+        justify-content: center;
+    }
+
+    section.profile-section .profile-avatar-wrap {
+        flex-wrap: wrap;
+    }
+
+    main.buy-hardware-page .card-action-wrap {
+        flex-wrap: wrap;
+        width: 100%;
+    }
+
+    main.buy-hardware-page .card-action-wrap .btn-green {
+        flex: 1 1 auto;
+        justify-content: center;
+    }
+
+    section.policy-page .policy-container {
+        padding: 1.5rem 1rem;
+    }
+
+    .auth-wrapper {
+        padding: 16px 12px;
+    }
+
+    .error-container {
+        padding: 32px 18px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    main.service-detail-page svg[class*="blueprint-svg"] {
+        animation: none !important;
+    }
+
+    .services-section .service-card,
+    .why-section .pillar-item,
+    .process-section .process-step,
+    main.buy-hardware-page .product-card,
+    main.service-detail-page .showcase-card,
+    main.service-detail-page .web-card,
+    main.service-detail-page .hosting-card,
+    main.service-detail-page .logistics-card,
+    main.service-detail-page .legal-card,
+    main.service-detail-page .banking-card,
+    main.service-detail-page .franchise-card,
+    main.service-detail-page .marketing-card,
+    main.service-detail-page .tier-card,
+    .reveal-up,
+    .reveal-left,
+    .reveal-right,
+    .btn,
+    .btn-green,
+    .btn-green-sm,
+    .btn-outline-light,
+    .btn-outline-dark-sm,
+    .btn-white,
+    .btn-auth-submit,
+    .highlight-icon,
+    .service-icon,
+    .pillar-icon,
+    .step-icon,
+    .cta-plane,
+    .about-img-wrap {
+        transform: none !important;
+        transition: none !important;
+    }
+}

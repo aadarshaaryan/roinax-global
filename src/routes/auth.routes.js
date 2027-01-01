@@ -1,5 +1,5 @@
 import express from 'express';
-import { uploadAvatar } from '../lib/cloudinary.js';
+import { uploadAvatar } from '../lib/upload.js';
 import { createRateLimiter, verifyMultipartCsrf } from '../middleware/security.middleware.js';
 import {
     login,

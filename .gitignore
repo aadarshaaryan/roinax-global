@@ -40,3 +40,6 @@ build/
 tmp/
 temp/
 *.tmp
+
+# Local user uploads
+public/uploads/

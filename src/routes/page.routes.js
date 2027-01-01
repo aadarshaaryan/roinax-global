@@ -3,7 +3,7 @@ import prisma from '../lib/prisma.js';
 import { hashPassword, comparePassword } from '../lib/password.js';
 import { requireAuth, redirectIfAuth, ensureAuth } from '../middleware/auth.middleware.js';
 import { verifyMultipartCsrf, createRateLimiter } from '../middleware/security.middleware.js';
-import { uploadAvatar, uploadToCloudinary, extractPublicId, deleteFromCloudinary } from '../lib/cloudinary.js';
+import { uploadAvatar, saveLocalAvatar, deleteLocalAvatar } from '../lib/upload.js';
 
 const router = Router();
 
@@ -185,7 +185,7 @@ router.get('/profile', requireAuth, noCachePrivate, async (req, res) => {
     }
 });
 
-// POST /profile/avatar - Cloudinary Avatar Upload (uses image-only multer filter)
+// POST /profile/avatar - Local Profile Avatar Upload (uses image-only multer filter)
 const handleAvatarUploadMiddleware = (req, res, next) => {
     uploadAvatar.single('avatar')(req, res, (err) => {
         if (err) {
@@ -210,19 +210,16 @@ router.post('/profile/avatar', requireAuth, handleAvatarUploadMiddleware, verify
             select: { avatarUrl: true }
         });
 
-        if (existingUser?.avatarUrl) {
-            const oldPublicId = extractPublicId(existingUser.avatarUrl);
-            if (oldPublicId) {
-                await deleteFromCloudinary(oldPublicId).catch(() => {});
-            }
-        }
-
-        const uploadResult = await uploadToCloudinary(req.file.buffer, 'roinax_avatars');
+        const uploadResult = await saveLocalAvatar(req.file.buffer, req.file.mimetype);
 
         const updated = await prisma.user.update({
             where: { id: userId },
             data: { avatarUrl: uploadResult.secure_url }
         });
+
+        if (existingUser?.avatarUrl && existingUser.avatarUrl !== updated.avatarUrl) {
+            await deleteLocalAvatar(existingUser.avatarUrl);
+        }
 
         if (req.session.user) {
             req.session.user.avatarUrl = updated.avatarUrl;
@@ -232,7 +229,7 @@ router.post('/profile/avatar', requireAuth, handleAvatarUploadMiddleware, verify
         return redirectWithFlash(req, res, '/profile');
     } catch (err) {
         console.error('Avatar upload error:', err);
-        if (req.flash) req.flash('error_msg', 'Failed to upload photo to Cloudinary.');
+        if (req.flash) req.flash('error_msg', 'Failed to upload profile photo.');
         return redirectWithFlash(req, res, '/profile');
     }
 });

@@ -107,9 +107,9 @@ export function mountHero3D(stageEl) {
     renderer.outputColorSpace = THREE.SRGBColorSpace;
 
     const scene = new THREE.Scene();
-    const bgHex = 0x060a0f;
+    const bgHex = 0x000000;
     scene.background = new THREE.Color(bgHex);
-    scene.fog = new THREE.FogExp2(bgHex, 0.024);
+    scene.fog = new THREE.FogExp2(bgHex, 0.018);
 
     const camera = new THREE.PerspectiveCamera(44, 1, 0.1, 100);
     camera.position.set(0, 0.15, 7.2);
@@ -474,11 +474,16 @@ export function mountHero3D(stageEl) {
             layoutState.baseY = 0.24;
             layoutState.baseScale = 0.88;
             layoutState.baseCamZ = 7.3;
+        } else if (width >= 480) {
+            layoutState.baseX = 0.0;
+            layoutState.baseY = -0.1;
+            layoutState.baseScale = 0.68;
+            layoutState.baseCamZ = 7.9;
         } else {
-            layoutState.baseX = 0.28;
-            layoutState.baseY = 0.28;
-            layoutState.baseScale = 0.72;
-            layoutState.baseCamZ = 7.6;
+            layoutState.baseX = 0.0;
+            layoutState.baseY = -0.15;
+            layoutState.baseScale = 0.56;
+            layoutState.baseCamZ = 8.4;
         }
         coreRoot.scale.setScalar(layoutState.baseScale);
         camera.updateProjectionMatrix();
@@ -746,8 +751,10 @@ export function mountHero3D(stageEl) {
         markWebGLFallback();
     }
 
+    let isDisposed = false;
     const destroy = () => {
-        if (state.isDestroyed) return;
+        if (isDisposed) return;
+        isDisposed = true;
         state.isDestroyed = true;
         stopLoop();
 
@@ -761,7 +768,8 @@ export function mountHero3D(stageEl) {
         document.removeEventListener('selectstart', onSelectStart);
         document.removeEventListener('visibilitychange', onVisibilityChange);
         canvasEl.removeEventListener('webglcontextlost', onContextLost);
-        window.removeEventListener('pagehide', destroy);
+        window.removeEventListener('pagehide', onPageHide);
+        window.removeEventListener('pageshow', onPageShow);
 
         if (motionQuery && typeof motionQuery.removeEventListener === 'function') {
             motionQuery.removeEventListener('change', onMotionChange);
@@ -779,7 +787,36 @@ export function mountHero3D(stageEl) {
         renderer.dispose();
     };
 
-    window.addEventListener('pagehide', destroy);
+    const onPageHide = (event) => {
+        if (event && event.persisted) {
+            // Preserve WebGL resources across bfcache navigation
+            stopLoop();
+            return;
+        }
+        destroy();
+    };
+
+    const onPageShow = (event) => {
+        if (isDisposed) {
+            mountHero3D(stageEl);
+            return;
+        }
+        if (event && event.persisted) {
+            const rect = heroSection.getBoundingClientRect();
+            const vh = window.innerHeight || 900;
+            const rectBottom = typeof rect.bottom === 'number' ? rect.bottom : rect.top + (rect.height || 0);
+            state.inViewport = rectBottom > 0 && rect.top < vh;
+            state.isDragging = false;
+            state.pointerTargetX = 0;
+            state.pointerTargetY = 0;
+            handleResize();
+            renderFrame(state.elapsed);
+            startLoop();
+        }
+    };
+
+    window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('pageshow', onPageShow);
 
     return { destroy };
 }

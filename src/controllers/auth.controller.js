@@ -4,7 +4,7 @@ import prisma from '../lib/prisma.js';
 import { hashPassword, comparePassword } from '../lib/password.js';
 import { sendOtpEmail, isValidEmail } from '../lib/mailer.js';
 import { CSRF_COOKIE_NAME, isSafeRedirectPath } from '../middleware/security.middleware.js';
-import { uploadToCloudinary, extractPublicId, deleteFromCloudinary } from '../lib/cloudinary.js';
+import { saveLocalAvatar, deleteLocalAvatar } from '../lib/upload.js';
 import { PRODUCTS_CATALOG } from '../config/products.js';
 
 // Helper: Format a unified display name from firstName and lastName
@@ -732,14 +732,7 @@ export const updateProfile = async (req, res) => {
     let avatarUrl = undefined;
 
     if (req.file) {
-      if (existingUser?.avatarUrl) {
-        const oldPublicId = extractPublicId(existingUser.avatarUrl);
-        if (oldPublicId) {
-          await deleteFromCloudinary(oldPublicId);
-        }
-      }
-
-      const uploadResult = await uploadToCloudinary(req.file.buffer, 'roinax_avatars');
+      const uploadResult = await saveLocalAvatar(req.file.buffer, req.file.mimetype);
       avatarUrl = uploadResult.secure_url;
     }
 
@@ -764,6 +757,10 @@ export const updateProfile = async (req, res) => {
         avatarUrl: true,
       },
     });
+
+    if (avatarUrl && existingUser?.avatarUrl && existingUser.avatarUrl !== avatarUrl) {
+      await deleteLocalAvatar(existingUser.avatarUrl);
+    }
 
     const displayName = getDisplayName(updatedUser);
 
